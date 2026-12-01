@@ -88,6 +88,10 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
 .maphud{position:absolute;z-index:500;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none;font:12px "Space Mono",monospace}
 .maphud span{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:5px 9px;color:var(--ink)}
 .ev{display:grid;grid-template-columns:12px minmax(0,1fr);column-gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.trip{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.trip .btn{min-height:44px;font-size:13px;padding:6px 12px}
+.trip small{display:block;color:var(--dim);font:12px "Space Mono",monospace}
+.badge{font:11px "Space Mono";border:1px solid var(--gold);color:var(--gold);border-radius:5px;padding:1px 5px;margin-left:6px}
 .ev i{width:10px;height:10px;border-radius:50%;margin-top:6px;grid-row:span 2}
 @media(max-width:600px){.gauges,.acts{grid-template-columns:repeat(2,minmax(0,1fr))}.row{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.rec::before{animation:none}}
@@ -158,10 +162,17 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
     <div class="maphud"><span id="mStats">0.0 mi</span><span id="mSrc">Sample route</span></div></div>
   <div class="row" style="margin-top:12px">
     <button class="btn gold" id="bFollow">Follow me</button>
-    <button class="btn" id="bClear">Clear trail</button>
+    <button class="btn" id="bClear">New trip</button>
   </div>
   <p class="note" id="mapNote">Cyan line is your route. Gold pins are photos, red pins are locked clips and impacts — tap one for its time.</p>
+  <button class="btn" id="bLive" style="width:100%;margin-top:10px;display:none">Back to live route</button>
   <div class="card"><b>Events on the map</b><div id="evList"></div></div>
+  <div class="card"><b>Trip history</b><div id="tripList"></div></div>
+  <div class="card"><b>Offline map</b>
+    <p class="note" id="offStat">Checking saved map…</p>
+    <p class="note">Every street map area you view with mobile data on is saved on this phone, so it still shows while you're linked to the camera. Before a drive, open the map over your usual roads and zoom around once.</p>
+    <button class="btn" id="bOffClear" style="width:100%">Clear saved map</button>
+  </div>
 </section>
 
 <section class="view" id="v-link">
@@ -406,7 +417,21 @@ $('cmdF').addEventListener('submit',e=>{e.preventDefault();const c=$('cmd').valu
   if(c)ilog('Command: '+c);});
 
 /* ---- map ---- */
-const M={map:null,trail:[],line:null,me:null,follow:true,tileErr:0,events:[]};
+const M={map:null,trail:[],line:null,me:null,follow:true,tileErr:0,events:[],past:null,tiles:0,puts:0};
+/* ---- on-phone storage (IndexedDB): saved map tiles + trip history ---- */
+const DB={p:null,
+  open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('hwe',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('tiles');d.createObjectStore('trips',{keyPath:'id'})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
+  async run(st,mode,fn){const d=await this.open();return new Promise((res,rej)=>{const q=fn(d.transaction(st,mode).objectStore(st));q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})},
+  get(st,k){return this.run(st,'readonly',o=>o.get(k))},put(st,v,k){return this.run(st,'readwrite',o=>k===undefined?o.put(v):o.put(v,k))},
+  all(st){return this.run(st,'readonly',o=>o.getAll())},del(st,k){return this.run(st,'readwrite',o=>o.delete(k))},
+  count(st){return this.run(st,'readonly',o=>o.count())},clear(st){return this.run(st,'readwrite',o=>o.clear())}};
+const showOff=()=>{$('offStat').textContent=M.tiles?M.tiles+' map tiles saved (about '+Math.round(M.tiles*18/1024)+' MB).':'No map saved yet.'};
+DB.count('tiles').then(n=>{M.tiles=n;showOff()}).catch(()=>{$('offStat').textContent='Offline storage is not available here — it works in the installed app.'});
+async function trimTiles(){ // keep storage bounded: drop the oldest-keyed 500 when over 6000
+  if(M.tiles<=6000)return;const d=await DB.open();let n=0;
+  d.transaction('tiles','readwrite').objectStore('tiles').openCursor().onsuccess=e=>{const c=e.target.result;if(c&&n<500){c.delete();n++;c.continue()}else{M.tiles-=n;showOff()}}}
+function saveTile(k,img){try{const c=document.createElement('canvas');c.width=c.height=256;c.getContext('2d').drawImage(img,0,0);
+  c.toBlob(b=>{if(b)DB.put('tiles',{b,t:Date.now()},k).then(()=>{M.tiles++;if(++M.puts%25===0){showOff();trimTiles()}}).catch(()=>{})},'image/png')}catch(e){}}
 S.lat=42.3314;S.lng=-83.0458;S.hdg0=40; // sample start point until GPS takes over
 const isMapOpen=()=>$('v-map').classList.contains('act');
 function addEvMarker(e){if(!M.map)return;L.circleMarker([e.lat,e.lng],{radius:7,color:'#fff',weight:2,fillColor:e.c,fillOpacity:1}).addTo(M.map).bindPopup(esc(e.label)+'<br>'+esc(e.time))}
@@ -416,8 +441,13 @@ function mapInit(){
   if(M.map)return;
   if(!window.L){$('mapNote').textContent='Map library did not load.';return}
   M.map=L.map('map',{zoomControl:false}).setView([S.lat,S.lng],16);
-  const t=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(M.map);
-  t.on('tileerror',()=>{if(++M.tileErr===3)$('mapNote').textContent='Street map needs internet — it loads when mobile data is on (not while linked to the camera). Your route and events are still recorded on the grid.'});
+  const Cached=L.TileLayer.extend({createTile(c,done){ // saved tile first, otherwise download and save it
+    const img=document.createElement('img'),k=c.z+'/'+c.x+'/'+c.y,url=this.getTileUrl(c);img.alt='';
+    const net=()=>{img.crossOrigin='anonymous';img.onload=()=>{done(null,img);saveTile(k,img)};img.onerror=e=>done(e,img);img.src=url};
+    DB.get('tiles',k).then(r=>{if(!r)return net();img.onload=()=>{URL.revokeObjectURL(img.src);done(null,img)};img.onerror=net;img.src=URL.createObjectURL(r.b)}).catch(net);
+    return img}});
+  const t=new Cached('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(M.map);
+  t.on('tileerror',()=>{if(++M.tileErr===3)$('mapNote').textContent='Parts of the street map are not saved yet — they load when mobile data is on. Your route and events are still recorded on the grid.'});
   M.line=L.polyline(M.trail,{color:'#2ee6ff',weight:5,opacity:.9}).addTo(M.map);
   M.me=L.circleMarker([S.lat,S.lng],{radius:9,color:'#fff',weight:3,fillColor:'#d4af37',fillOpacity:1}).addTo(M.map);
   M.map.on('dragstart',()=>{M.follow=false;$('bFollow').classList.remove('gold')});
@@ -426,6 +456,7 @@ function mapInit(){
 function mapTick(){
   if(!S.gps){S.hdg0=(S.hdg0+Math.sin(Date.now()/20000)*6+360)%360;const d=S.speed*0.44704,r=S.hdg0*Math.PI/180;
     S.lat+=d*Math.cos(r)/111320;S.lng+=d*Math.sin(r)/(111320*Math.cos(S.lat*Math.PI/180))}
+  S.maxSpd=Math.max(S.maxSpd||0,S.speed);
   if(S.speed>0||!M.trail.length){M.trail.push([S.lat,S.lng]);if(M.trail.length>5000)M.trail.shift()}
   $('mStats').textContent=S.trip.toFixed(1)+' mi · '+S.speed+' mph';
   if(M.map){M.line.setLatLngs(M.trail);M.me.setLatLng([S.lat,S.lng]);if(M.follow&&isMapOpen())M.map.panTo([S.lat,S.lng],{animate:false})}
@@ -433,7 +464,40 @@ function mapTick(){
 setInterval(mapTick,1000);
 $('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.v==='map'){mapInit();setTimeout(()=>{if(M.map){M.map.invalidateSize();M.map.panTo([S.lat,S.lng])}},60)}});
 $('bFollow').onclick=()=>{M.follow=true;$('bFollow').classList.add('gold');if(M.map)M.map.setView([S.lat,S.lng],16)};
-$('bClear').onclick=()=>{M.trail=[[S.lat,S.lng]];if(M.line)M.line.setLatLngs(M.trail);toast('Trail cleared')};
+/* ---- trips ---- */
+let TRIP={id:Date.now()};
+const fmtDur=ms=>{const m=Math.round(ms/60000);return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
+async function saveTrip(){
+  if(M.trail.length<3)return;
+  const t={id:TRIP.id,end:Date.now(),miles:+S.trip.toFixed(2),max:S.maxSpd||0,demo:!S.gps,
+    events:M.events.slice(0,50),trail:M.trail.filter((_,i)=>i%3===0||i===M.trail.length-1)};
+  try{await DB.put('trips',t);renderTrips()}catch(e){}
+}
+async function renderTrips(){
+  let list=[];try{list=(await DB.all('trips')).sort((a,b)=>b.id-a.id)}catch(e){$('tripList').innerHTML='<p class="note">Trip history works in the installed app.</p>';return}
+  for(const old of list.slice(100))DB.del('trips',old.id).catch(()=>{});
+  $('tripList').innerHTML=list.length?list.slice(0,100).map(t=>{const d=new Date(t.id);
+    return `<div class="trip"><div>${esc(d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}))} · ${esc(d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))}${t.id===TRIP.id?'<span class="badge">Now</span>':''}${t.demo?'<span class="badge">Sample</span>':''}
+      <small>${esc(t.miles.toFixed(1))} mi · ${esc(fmtDur(t.end-t.id))} · top ${esc(t.max)} mph · ${esc(t.events.length)} events</small></div>
+      <button class="btn" data-show="${esc(t.id)}">Show</button><button class="btn red" data-del="${esc(t.id)}">Delete</button></div>`}).join(''):'<p class="note">Trips are saved automatically while you drive.</p>';
+}
+$('tripList').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.del){if(b.dataset.armed){await DB.del('trips',+b.dataset.del).catch(()=>{});renderTrips()}else{b.dataset.armed=1;b.textContent='Tap again'}return}
+  const t=await DB.get('trips',+b.dataset.show).catch(()=>null);if(!t||!M.map)return;
+  if(M.past)M.past.remove();
+  M.past=L.layerGroup([L.polyline(t.trail,{color:'#d4af37',weight:5,dashArray:'8 8'}),
+    ...t.events.map(ev=>L.circleMarker([ev.lat,ev.lng],{radius:7,color:'#fff',weight:2,fillColor:ev.c,fillOpacity:1}).bindPopup(esc(ev.label)+'<br>'+esc(ev.time)))]).addTo(M.map);
+  M.follow=false;$('bFollow').classList.remove('gold');$('bLive').style.display='block';
+  M.map.fitBounds(L.latLngBounds(t.trail),{padding:[30,30]});$('v-map').scrollIntoView({behavior:'smooth'});
+});
+$('bLive').onclick=()=>{if(M.past){M.past.remove();M.past=null}$('bLive').style.display='none';$('bFollow').click()};
+$('bClear').onclick=async()=>{await saveTrip();TRIP={id:Date.now()};S.trip=0;S.maxSpd=0;M.events=[];renderEvList();
+  M.trail=[[S.lat,S.lng]];if(M.line)M.line.setLatLngs(M.trail);toast('New trip started — previous one saved');renderTrips()};
+$('bOffClear').onclick=async()=>{try{await DB.clear('tiles');M.tiles=0;showOff();toast('Saved map cleared')}catch(e){}};
+setInterval(saveTrip,30000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveTrip()});
+renderTrips();
 renderEvList();
 
 renderClips();renderAI();ilog('Session started');clog('Ready. Join your dashcam Wi‑Fi, then tap Connect.');
