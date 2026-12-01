@@ -8,9 +8,16 @@
     "webContentsDebuggingEnabled": false
   },
   "plugins": {
-    "CapacitorHttp": { "enabled": true },
+    "CapacitorHttp": {
+      "enabled": true
+    },
     "SpeechRecognition": {
       "language": "en-US"
+    },
+    "StatusBar": {
+      "overlaysWebView": false,
+      "style": "LIGHT",
+      "backgroundColor": "#05060a"
     }
   },
   "server": {

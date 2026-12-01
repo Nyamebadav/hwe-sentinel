@@ -21,12 +21,12 @@ A **Demo mode** works without a dashcam, using bundled road stills and the on-de
 
 ## Sideload install
 
-1. Copy `hwe-sentinel-v2.0.apk` to your phone (Drive, USB, or a link).
+1. Copy `hwe-sentinel-v2.0.1.apk` to your phone (Drive, USB, or a link).
 2. On the phone: Settings → allow install from this source if Android asks.
 3. Open the APK and install. This is a signed release build (`debuggable` is off).
 4. Grant location, microphone (for the voice co-pilot) and, on Android 13+, notifications (for the drive keep-awake service).
 
-To update later, install the newer APK over this one (same package `com.medaseunitelle.hwesentinel`).
+To update later, install the newer APK over this one (same package `com.medaseunitelle.hwesentinel`, same signing key). v2.0.1 installs over v2.0 without uninstalling.
 
 ## Use with a dashcam
 
@@ -64,4 +64,5 @@ Do not commit keystores, `*.jks`, or password files.
 ## Version
 
 - Package: `com.medaseunitelle.hwesentinel`
-- versionName `2.0` · versionCode `2`
+- versionName `2.0.1` · versionCode `3`
+- v2.0.1: single-line header on narrow/large-font phones, system status bar no longer overlays the title, WebView text zoom locked to 100%, Drive HUD labels stay inside the frame. Installs over v2.0.

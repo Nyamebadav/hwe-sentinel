@@ -1,19 +1,20 @@
 {
   "name": "hwe-sentinel",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "description": "HWƐ Sentinel — on-device dashcam AI co-pilot by Medase Unitelle LLC",
   "scripts": {
     "sync": "cap sync android"
   },
   "dependencies": {
+    "@capacitor-community/speech-recognition": "^6.0.1",
+    "@capacitor-community/text-to-speech": "^5.1.0",
     "@capacitor/android": "^6.2.1",
     "@capacitor/app": "^6.0.3",
     "@capacitor/core": "^6.2.1",
     "@capacitor/filesystem": "^6.0.4",
     "@capacitor/share": "^6.0.4",
-    "@capacitor-community/speech-recognition": "^6.0.1",
-    "@capacitor-community/text-to-speech": "^5.1.0"
+    "@capacitor/status-bar": "^6.0.3"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.2.1"

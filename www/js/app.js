@@ -1,4 +1,4 @@
-/* HWƐ Sentinel v2.0 — Medase Unitelle LLC
+/* HWƐ Sentinel v2.0.1 — Medase Unitelle LLC
    On-device dashcam co-pilot. Demo mode works without a camera. */
 (() => {
 'use strict';
@@ -539,16 +539,24 @@ async function runAI(){
       if(d.class==='person') person=true;
       if(ahead) near=Math.max(near, 1/(meters/20));
       const danger=(d.class==='person') || (ahead && meters<12);
+      const bx=Math.max(0,X), by=Math.max(0,Y);
+      const bw=Math.min(WW, w-bx-1), bh=Math.min(HH, h-by-1);
       ctx.strokeStyle=danger?'#ff4d5e':(ahead?'#ffd760':'#2ee6ff');
       ctx.lineWidth=2;
-      ctx.strokeRect(X,Y,WW,HH);
-      const text=(d.class==='person'?'PERSON':'CAR')+'  '+Math.round(d.score*100)+'%  ·  '+Math.round(meters)+' m';
+      if(bw>2 && bh>2) ctx.strokeRect(bx,by,bw,bh);
+      const short=w<380 || bx+bw>w*0.62;
+      const text=short
+        ? (d.class==='person'?'PERSON':'CAR')+' '+Math.round(meters)+'m'
+        : (d.class==='person'?'PERSON':'CAR')+'  '+Math.round(d.score*100)+'%  ·  '+Math.round(meters)+' m';
       ctx.font='11px IBM Plex Mono, Plex, monospace';
       const tw=ctx.measureText(text).width+10;
-      const tx=Math.max(0, Math.min(X, w-tw-2));
-      const ty=Y>16?Y-2:Math.min(Y+HH+14, h-2);
+      const inset=6;
+      const tx=Math.max(inset, Math.min(bx, w-tw-inset));
+      let ty=by>16+inset?by-2:Math.min(by+bh+14, h-2);
+      if(ty-14<inset) ty=14+inset;
+      if(ty>h-inset) ty=h-inset;
       ctx.fillStyle=danger?'#ff4d5e':(ahead?'#ffd760':'#2ee6ff');
-      ctx.fillRect(tx, ty-14, tw, 15);
+      ctx.fillRect(tx, ty-14, Math.min(tw, w-tx), 15);
       ctx.fillStyle=ahead&&!danger?'#1a1404':'#041418';
       if(danger) ctx.fillStyle='#fff';
       if(ahead&&!danger) ctx.fillStyle='#1a1404';
@@ -557,12 +565,14 @@ async function runAI(){
       if(ahead && d.class!=='person'){
         const gap=fmtGap(meters, S.speed);
         const gw=ctx.measureText(gap).width+10;
+        const gx=Math.max(6, Math.min(bx+bw/2-gw/2, w-gw-6));
+        const gy=Math.min(by+bh+4, h-18);
         ctx.fillStyle='#041418ee';
         ctx.strokeStyle='#2ee6ff';
-        ctx.fillRect(X+WW/2-gw/2, Y+HH+4, gw, 16);
-        ctx.strokeRect(X+WW/2-gw/2, Y+HH+4, gw, 16);
+        ctx.fillRect(gx, gy, gw, 16);
+        ctx.strokeRect(gx, gy, gw, 16);
         ctx.fillStyle='#2ee6ff';
-        ctx.fillText(gap, X+WW/2-gw/2+5, Y+HH+16);
+        ctx.fillText(gap, gx+5, gy+12);
       }
       labels++;
     });
@@ -1024,12 +1034,22 @@ function tickHUD(){
   $('recTag').innerHTML=`<i></i>${S.rec?'REC':'PAUSED'} ${m}:${s}`;
   const cam=S.cam.toUpperCase();
   const hdg=S.hdg!=null?String(S.hdg).padStart(3,'0')+'°':'---';
-  $('hudTr').innerHTML=`${esc(cam)} · ${S.connected?( /rtsp/i.test($('stream').value)?'RTSP':'LIVE'):'DEMO'}<br>HDG ${hdg}${S.gps?' · GPS':''}${S.units==='both'?' · '+Math.round(mphToKmh(S.speed))+' km/h':''}`;
+  const mode=S.connected?( /rtsp/i.test($('stream').value)?'RTSP':'LIVE'):'DEMO';
+  const line2='HDG '+hdg+(S.gps?' · GPS':'');
+  $('hudTr').innerHTML=`<span>${esc(cam)} · ${mode}</span><span>${esc(line2)}</span>`;
   mapTick();
 }
 
 /* ---------- wiring ---------- */
 function wire(){
+  document.documentElement.classList.toggle('native', NATIVE);
+  document.body.classList.toggle('native', NATIVE);
+  if(NATIVE && CAP.StatusBar){
+    const sb=CAP.StatusBar;
+    Promise.resolve(sb.setOverlaysWebView && sb.setOverlaysWebView({overlay:false})).catch(()=>{});
+    Promise.resolve(sb.setBackgroundColor && sb.setBackgroundColor({color:'#05060a'})).catch(()=>{});
+    Promise.resolve(sb.setStyle && sb.setStyle({style:'LIGHT'})).catch(()=>{});
+  }
   loadSettings();
   syncSettingsUI();
   renderDemoClips();
@@ -1095,7 +1115,7 @@ function wire(){
   DB.count('tiles').then(n=>{M.tiles=n; showOff()}).catch(()=>{$('offStat').textContent='Offline map storage will work in the installed app.'});
   loadModel();
   tickHUD();
-  clog('HWƐ Sentinel v2.0 ready. Join your dashcam Wi-Fi, then tap Connect — or stay in demo mode.');
+  clog('HWƐ Sentinel v2.0.1 ready. Join your dashcam Wi-Fi, then tap Connect — or stay in demo mode.');
   if(!NATIVE) clog('This is the web preview. GPS, voice, share and the camera link are fullest in the installed app.');
 
   // seed a single clearly labeled sample trip only if history is empty, so Insights isn't blank
@@ -1106,4 +1126,5 @@ function wire(){
 
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', wire);
 else wire();
+window.go=go;
 })();
