@@ -242,3 +242,7 @@ label.lbl{display:block;font-size:11px;color:var(--dim);margin-top:6px}
 .diag{font-family:Plex,monospace;font-size:10px;color:var(--dim);max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-all;line-height:1.45;background:#080a10;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px}
 .diag .ok{color:var(--ok)}
 .diag .bad{color:#ff8a96}
+
+.hits{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.hits .hit{display:flex;gap:8px;align-items:flex-start}
+.hits .hit b{flex:1;min-width:0;font-size:11px;font-weight:600;word-break:break-all}

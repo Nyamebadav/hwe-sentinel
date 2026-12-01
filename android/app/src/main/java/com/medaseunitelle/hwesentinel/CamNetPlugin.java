@@ -13,6 +13,12 @@ import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.net.wifi.WifiNetworkSpecifier;
 import android.os.Build;
+import android.util.Base64;
+import com.getcapacitor.JSArray;
+import java.io.ByteArrayOutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.SocketTimeoutException;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -108,6 +114,8 @@ public class CamNetPlugin extends Plugin {
             call.resolve(ret);
             return;
         }
+        final Integer limObj = call.getInt("readLimit", 4096);
+        final int readLimit = Math.max(64, Math.min(16384, limObj == null ? 4096 : limObj));
         new Thread(() -> {
             Socket s = new Socket();
             long t0 = System.currentTimeMillis();
@@ -119,10 +127,7 @@ public class CamNetPlugin extends Plugin {
                     s.getOutputStream().write(payload.getBytes(StandardCharsets.US_ASCII));
                     s.getOutputStream().flush();
                 }
-                byte[] buf = new byte[512];
-                InputStream in = s.getInputStream();
-                int n = in.read(buf);
-                String body = n > 0 ? new String(buf, 0, n, StandardCharsets.ISO_8859_1) : "";
+                String body = readSocket(s, readLimit, timeout);
                 ret.put("ok", true);
                 ret.put("open", true);
                 ret.put("ms", System.currentTimeMillis() - t0);
@@ -139,6 +144,112 @@ public class CamNetPlugin extends Plugin {
                 try { s.close(); } catch (Exception ignored) {}
             }
         }, "hwe-tcp").start();
+    }
+
+    /** UDP unicast or broadcast hello; collect replies until timeout. */
+    @PluginMethod
+    public void udpProbe(PluginCall call) {
+        final String host = call.getString("host", "255.255.255.255");
+        final Integer portObj = call.getInt("port", 9999);
+        final int port = portObj == null ? 9999 : portObj;
+        final String payload = call.getString("payload", "");
+        final String payloadB64 = call.getString("payloadB64", "");
+        final Integer tObj = call.getInt("timeout", 1500);
+        final int timeout = tObj == null ? 1500 : Math.max(300, tObj);
+        if (host == null || host.trim().isEmpty() || port < 1 || port > 65535) {
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            ret.put("error", "bad host or port");
+            call.resolve(ret);
+            return;
+        }
+        new Thread(() -> {
+            DatagramSocket sock = null;
+            long t0 = System.currentTimeMillis();
+            JSObject ret = new JSObject();
+            try {
+                sock = new DatagramSocket();
+                sock.setBroadcast(true);
+                sock.setSoTimeout(Math.max(200, Math.min(400, timeout / 3)));
+                byte[] data;
+                if (payloadB64 != null && !payloadB64.isEmpty()) {
+                    data = Base64.decode(payloadB64, Base64.DEFAULT);
+                } else {
+                    data = payload == null ? new byte[0] : payload.getBytes(StandardCharsets.ISO_8859_1);
+                }
+                InetAddress dest = InetAddress.getByName(host.trim());
+                sock.send(new DatagramPacket(data, data.length, dest, port));
+                JSArray replies = new JSArray();
+                byte[] buf = new byte[2048];
+                while (System.currentTimeMillis() - t0 < timeout && replies.length() < 12) {
+                    try {
+                        DatagramPacket incoming = new DatagramPacket(buf, buf.length);
+                        sock.receive(incoming);
+                        JSObject r = new JSObject();
+                        r.put("from", incoming.getAddress().getHostAddress());
+                        r.put("port", incoming.getPort());
+                        r.put("bytes", incoming.getLength());
+                        String body = new String(incoming.getData(), 0, incoming.getLength(), StandardCharsets.ISO_8859_1);
+                        if (body.length() > 300) body = body.substring(0, 300);
+                        r.put("body", body);
+                        replies.put(r);
+                    } catch (SocketTimeoutException ignored) {
+                        // keep waiting until the overall timeout
+                    }
+                }
+                ret.put("ok", replies.length() > 0);
+                ret.put("ms", System.currentTimeMillis() - t0);
+                ret.put("replies", replies);
+                call.resolve(ret);
+            } catch (Exception e) {
+                ret.put("ok", false);
+                ret.put("ms", System.currentTimeMillis() - t0);
+                String msg = e.getMessage();
+                ret.put("error", e.getClass().getSimpleName() + (msg != null ? ": " + msg : ""));
+                call.resolve(ret);
+            } finally {
+                if (sock != null) try { sock.close(); } catch (Exception ignored) {}
+            }
+        }, "hwe-udp").start();
+    }
+
+    private static String readSocket(Socket s, int limit, int timeout) throws java.io.IOException {
+        s.setSoTimeout(timeout);
+        InputStream in = s.getInputStream();
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[1024];
+        long deadline = System.currentTimeMillis() + timeout;
+        try {
+            while (bos.size() < limit && System.currentTimeMillis() < deadline) {
+                int remain = (int) Math.max(1, deadline - System.currentTimeMillis());
+                s.setSoTimeout(remain);
+                int n = in.read(buf, 0, Math.min(buf.length, limit - bos.size()));
+                if (n < 0) break;
+                bos.write(buf, 0, n);
+                String soFar = bos.toString("ISO-8859-1");
+                int headerEnd = soFar.indexOf("\r\n\r\n");
+                if (headerEnd >= 0) {
+                    int cl = contentLengthOf(soFar.substring(0, headerEnd));
+                    int bodyHave = soFar.length() - (headerEnd + 4);
+                    if (cl >= 0 && bodyHave >= cl) break;
+                }
+            }
+        } catch (SocketTimeoutException ignored) {}
+        String out = bos.toString("ISO-8859-1");
+        if (out.length() > limit) out = out.substring(0, limit);
+        return out;
+    }
+
+    private static int contentLengthOf(String headers) {
+        for (String line : headers.split("\r?\n")) {
+            int c = line.indexOf(':');
+            if (c < 0) continue;
+            if (line.substring(0, c).trim().equalsIgnoreCase("Content-Length")) {
+                try { return Integer.parseInt(line.substring(c + 1).trim()); }
+                catch (NumberFormatException ignored) { return -1; }
+            }
+        }
+        return -1;
     }
 
     private JSObject lanObject(boolean bind) {
