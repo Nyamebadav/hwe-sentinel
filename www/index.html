@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05060a">
+<title>HWƐ SENTINEL</title>
+<link rel="icon" href="favicon.png">
+<link rel="stylesheet" href="lib/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="phone" id="app">
+  <div class="status">
+    <span id="clock">--:--</span>
+    <div class="ic" id="statusIc" aria-hidden="true">
+      <svg width="14" height="12" viewBox="0 0 14 12"><path d="M1 8c2.4-3 5.2-4.5 8.8-4.5C11 3.5 12.2 3.8 13 4.4" stroke="#e9edf5" fill="none" stroke-width="1.4" stroke-linecap="round"/><circle cx="12.2" cy="8.6" r="1.4" fill="#e9edf5"/></svg>
+      <svg width="16" height="12" viewBox="0 0 16 12"><path d="M1 8.5c1.8-2.6 4-4 7-4s5.2 1.4 7 4" stroke="#e9edf5" fill="none" stroke-width="1.3" stroke-linecap="round"/><path d="M4 9.6c1.1-1.5 2.4-2.2 4-2.2s2.9.7 4 2.2" stroke="#e9edf5" fill="none" stroke-width="1.3"/><circle cx="8" cy="10.6" r="1.2" fill="#e9edf5"/></svg>
+      <svg width="25" height="12" viewBox="0 0 25 12"><rect x="0.6" y="2" width="21" height="8" rx="1.6" stroke="#e9edf5" fill="none" stroke-width="1.2"/><rect x="2" y="3.4" width="15.5" height="5.2" rx="0.6" fill="#3ee08f"/><rect x="22.2" y="4.2" width="2" height="3.6" rx="0.5" fill="#e9edf5"/></svg>
+    </div>
+  </div>
+
+  <header class="header">
+    <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="18" fill="none" stroke="#d4af37" stroke-width="1.5"/>
+      <path d="M5 20Q20 6 35 20Q20 34 5 20Z" fill="none" stroke="#2ee6ff" stroke-width="1.5"/>
+      <circle cx="20" cy="20" r="5" fill="#d4af37"/>
+      <path d="M20 2v5M20 33v5M2 20h5M33 20h5" stroke="#d4af37" stroke-width="1.5"/>
+    </svg>
+    <div class="brand"><b>HWƐ SENTINEL</b><small id="brandSub">4-channel AI co-pilot</small></div>
+    <div class="pill"><span class="dot" id="dot"></span><span id="stat">Demo mode</span></div>
+    <button class="gear" id="bSettings" aria-label="Settings">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.5 1.5M16.9 16.9l1.5 1.5M5.6 18.4l1.5-1.5M16.9 7.1l1.5-1.5"/></svg>
+    </button>
+  </header>
+
+  <main class="page" id="main">
+
+    <!-- DRIVE -->
+    <section class="view act" id="v-drive">
+      <div class="live" id="live">
+        <img class="feed" id="feed" alt="Live dashcam view" src="img/front-32.jpg">
+        <canvas class="ov" id="ov"></canvas>
+        <div class="vignette"></div>
+        <div class="hud">
+          <div class="hud-top" style="position:absolute;top:10px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start">
+            <span class="chip rec" id="recTag"><i></i>REC 00:00</span>
+            <div id="hudTr" style="text-align:right;font-size:10px;line-height:1.45;color:#dce8f0">FRONT · 4K<br>GPS waiting</div>
+          </div>
+          <div id="boxes"></div>
+          <div class="hud-bot" style="position:absolute;left:12px;right:12px;bottom:10px;display:flex;align-items:flex-end;justify-content:space-between">
+            <div class="objs" id="objs">AI loading…</div>
+            <span class="chip" style="border-color:#d4af37;color:#ffd760" id="aiChip">AI VISION</span>
+          </div>
+        </div>
+      </div>
+      <div class="gauges">
+        <div class="sideg">
+          <div class="lbl">Risk</div>
+          <svg class="ring" viewBox="0 0 56 56" aria-label="Collision risk">
+            <circle cx="28" cy="28" r="22" fill="none" stroke="#1a2130" stroke-width="6"/>
+            <circle id="riskArc" cx="28" cy="28" r="22" fill="none" stroke="#ffd760" stroke-width="6"
+              stroke-linecap="round" stroke-dasharray="138" stroke-dashoffset="110" transform="rotate(-90 28 28)"/>
+            <text id="riskT" x="28" y="31.5" text-anchor="middle" font-family="Plex,monospace" font-size="9" font-weight="700" fill="#ffd760">LOW</text>
+          </svg>
+        </div>
+        <div class="speed"><b id="spd">0</b><em id="spdU">MPH</em></div>
+        <div class="sideg">
+          <div class="lbl">G-force</div>
+          <div class="val" id="gf">0.00 g</div>
+          <div class="lbl" style="margin-top:6px">Trip</div>
+          <div class="val" id="trip" style="font-size:12px;color:#8a93a8">0.0 mi</div>
+        </div>
+      </div>
+      <div class="acts">
+        <button class="btn" id="bRec">Pause<br><small>Recording</small></button>
+        <button class="btn" id="bSnap">Photo</button>
+        <button class="btn red" id="bLock">Lock<br><small>SOS</small></button>
+        <button class="btn" id="bCam">Cam<br><small id="camLbl">Front</small></button>
+      </div>
+      <div class="wake" id="bWake"><span class="mic"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="3.2" y="1" width="3.6" height="5" rx="1.8" fill="#d4af37"/><path d="M2 5.2a3 3 0 006 0" stroke="#d4af37" fill="none" stroke-width="1"/></svg></span><span id="wakeLbl">Say “Hwɛ”</span></div>
+      <div class="alert hidden" id="alert"><span style="font-size:16px;line-height:1">⚠</span><div id="alertTxt"></div></div>
+    </section>
+
+    <!-- QUAD -->
+    <section class="view" id="v-quad">
+      <div class="quad-wrap">
+        <div class="row space" style="font-size:11px;color:var(--dim)"><span class="kicker">Live channels</span><span id="quadNote">In-app player</span></div>
+        <div class="hero" id="qHero" data-ch="front">
+          <img id="qFront" src="img/front.jpg" alt="Front channel">
+          <div class="tag"><i class="dotg" id="hFront"></i>FRONT  ·  FOCUS</div>
+          <div class="pip" id="qPip"><img id="qPipImg" src="img/cabin.jpg" alt="Cabin PiP"><div class="tag"><i class="dotg"></i>CABIN</div></div>
+        </div>
+        <div class="grid3">
+          <button class="ch" data-ch="rear"><img id="qRear" src="img/rear.jpg" alt="Rear"><div class="tag"><i class="dotg" id="hRear"></i>REAR</div></button>
+          <button class="ch" data-ch="cabin"><img id="qCabin" src="img/cabin.jpg" alt="Cabin"><div class="tag"><i class="dotg" id="hCabin"></i>CABIN</div></button>
+          <button class="ch" data-ch="side"><img id="qSide" src="img/side.jpg" alt="Side"><div class="tag"><i class="dota" id="hSide"></i>SIDE</div></button>
+        </div>
+        <div class="card">
+          <div class="row space" style="font-size:12px" id="qHealth"><span>Channel health updates when linked</span></div>
+          <p class="note" style="margin-top:6px">Tap a channel to bring it forward. If the camera only offers one live stream, the others show snapshots. RTSP can also open in VLC.</p>
+          <button class="btn" id="bVlc" style="width:100%;margin-top:8px">Open live stream in VLC</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VOICE -->
+    <section class="view" id="v-voice">
+      <div class="kicker">Voice co-pilot</div>
+      <h2 class="h2" style="margin-bottom:4px">Talk to Hwɛ</h2>
+      <p class="note">Hands-free, on this phone. English and Asante Twi. Typed commands always work.</p>
+      <div class="thread" id="thread" style="margin-top:12px"></div>
+      <div class="listen card" style="margin-top:10px;display:flex;gap:10px;align-items:center">
+        <button class="btn gold" id="bListen" style="min-width:110px">Listen</button>
+        <div><div style="font-weight:600;font-size:13px" id="listenState">Tap Listen, then say “Hwɛ”</div><div class="note">Wake word stays on-device</div></div>
+      </div>
+      <form class="cmdrow" id="cmdF">
+        <input class="field" id="cmd" placeholder="Or type a command" autocomplete="off">
+        <button class="btn gold" type="submit">Go</button>
+      </form>
+      <div class="sug" id="sug">
+        <button data-c="Hwɛ, fa mfonin">Fa mfonin</button>
+        <button data-c="Sie clip no">Sie clip no</button>
+        <button data-c="Lock this clip">Lock this clip</button>
+        <button data-c="Rear camera">Rear camera</button>
+        <button data-c="Night vision">Night vision</button>
+      </div>
+    </section>
+
+    <!-- CRASH -->
+    <section class="view" id="v-crash">
+      <div class="kicker">Evidence pack</div>
+      <h2 class="h2" style="margin-bottom:8px" id="crashTitle">Impact locked</h2>
+      <div class="impact">
+        <div class="row space">
+          <div>
+            <div class="kicker" style="color:#ff8a96">Peak force</div>
+            <div class="gbig" id="peakG">—</div>
+          </div>
+          <div style="text-align:right">
+            <div class="note" id="crashDate">No impact yet</div>
+            <div style="font-family:Plex,monospace;font-weight:700;font-size:16px" id="crashTime">Demo preview</div>
+            <div class="note">Eastern Time</div>
+          </div>
+        </div>
+        <div class="meta" id="crashMeta" style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:10px;font-size:12px"></div>
+      </div>
+      <div id="crashMap" class="mapw" style="height:108px;border-radius:12px;overflow:hidden;border:1px solid var(--line);margin-bottom:8px"></div>
+      <div class="thumbs" id="crashThumbs"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <button class="btn gold" id="bShareIns">Share pack</button>
+        <button class="btn" id="bSavePack">Save on phone</button>
+      </div>
+      <p class="note" style="text-align:center;margin-top:8px" id="packNote">Stored on this phone · not uploaded to any cloud</p>
+      <div id="packList" style="margin-top:12px"></div>
+    </section>
+
+    <!-- INSIGHTS -->
+    <section class="view" id="v-insights">
+      <div class="kicker">Learned from your trips</div>
+      <h2 class="h2" style="margin-bottom:8px">This week’s drive</h2>
+      <div class="card scoreline" style="margin-bottom:10px">
+        <div>
+          <div class="num" id="scoreN">—</div>
+          <div class="note">Drive score</div>
+        </div>
+        <div>
+          <div id="scoreTrend" class="note">Scores build from real trips once you start driving.</div>
+        </div>
+      </div>
+      <div class="mapw" style="height:168px;margin-bottom:10px">
+        <div id="map" role="application" aria-label="Route map"></div>
+      </div>
+      <div class="row" style="gap:8px;margin-bottom:10px">
+        <button class="btn gold" id="bFollow">Follow me</button>
+        <button class="btn" id="bNewTrip">New trip</button>
+      </div>
+      <div class="learn" id="learn"></div>
+      <div class="card" style="margin-top:8px"><b>Trip history</b><div id="tripList"></div></div>
+      <div class="card" style="margin-top:8px"><b>Offline map</b><p class="note" id="offStat">Checking saved map…</p>
+        <p class="note">Street tiles you view with mobile data are saved on this phone, so the map still shows while you are on the camera Wi-Fi.</p>
+        <button class="btn" id="bOffClear" style="width:100%">Clear saved map</button>
+      </div>
+    </section>
+
+    <!-- HEALTH -->
+    <section class="view" id="v-health">
+      <div class="kicker">Dashcam health</div>
+      <h2 class="h2" style="margin-bottom:8px" id="healthTitle">Link your dashcam</h2>
+
+      <div class="card" style="margin-bottom:10px">
+        <label class="lbl" for="preset">Camera family</label>
+        <select id="preset" class="field">
+          <option value="auto">Auto-detect (GD340 / Viidure)</option>
+          <option value="viidure">Viidure-type (192.168.169.1)</option>
+          <option value="novatek">Novatek-type (192.168.1.254)</option>
+          <option value="custom">Custom</option>
+        </select>
+        <label class="lbl" for="ip">Camera IP</label>
+        <input id="ip" class="field" value="192.168.169.1" inputmode="decimal">
+        <label class="lbl" for="stream">Live stream URL</label>
+        <input id="stream" class="field" value="rtsp://192.168.169.1:554">
+        <label class="lbl" for="ssid">Camera Wi-Fi name (optional)</label>
+        <input id="ssid" class="field" placeholder="e.g. GD340_9F2A" autocomplete="off">
+        <div class="row" style="gap:8px;margin-top:4px">
+          <button class="btn gold" id="bConn" style="flex:1">Connect</button>
+          <button class="btn" id="bPair" style="flex:1">One-tap pair</button>
+        </div>
+        <button class="btn" id="bDemo" style="width:100%;margin-top:8px">Use demo mode</button>
+        <p class="note" style="margin-top:8px">Join the camera Wi-Fi (often named after the model), choose Stay connected, then tap Connect. One-tap pair will try to join a saved SSID when Android allows it.</p>
+      </div>
+
+      <div class="card" style="margin-bottom:10px">
+        <div class="row space"><span style="font-weight:600">SD card</span><span class="note" id="sdTxt" style="font-family:Plex,monospace">Unknown until linked</span></div>
+        <div class="gauge-sd"><i id="sdBar"></i></div>
+        <p class="note" id="sdNote">Storage is read from the camera when it answers. It is never guessed.</p>
+      </div>
+      <div class="alert hidden" id="sdWarn" style="margin-bottom:10px"></div>
+      <div class="chans" style="margin-bottom:10px" id="chanHealth"></div>
+      <div class="card" style="margin-bottom:10px">
+        <dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px" id="healthKv"></dl>
+      </div>
+
+      <div class="card">
+        <b>Footage vault</b>
+        <div class="filters" id="filters">
+          <button class="on" data-f="all">All</button>
+          <button data-f="loop">Loop</button>
+          <button data-f="event">Events</button>
+          <button data-f="photo">Photos</button>
+        </div>
+        <div class="vault" id="clips"></div>
+        <p class="note" id="vaultNote">Sample stills shown in demo mode. Connect the camera to load real files you can play or save.</p>
+      </div>
+      <div class="card" style="margin-top:10px"><b>Connection log</b><div class="log" id="clog"></div></div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view" id="v-settings">
+      <div class="kicker">Privacy &amp; system</div>
+      <h2 class="h2">On-device first</h2>
+      <div class="list" style="margin-bottom:12px">
+        <div class="item">
+          <div class="txt"><b>On-device AI only</b><span class="note">Vision and voice never leave this phone</span></div>
+          <button class="toggle on" id="tAI" aria-pressed="true"><i></i></button>
+        </div>
+        <div class="item">
+          <div class="txt"><b>No cloud backup</b><span class="note">Trips and clips stay local</span></div>
+          <button class="toggle on" id="tCloud" aria-pressed="true"><i></i></button>
+        </div>
+        <div class="item">
+          <div class="txt"><b>Keep awake while driving</b><span class="note">Screen and sensors stay on during a trip</span></div>
+          <button class="toggle on" id="tWake" aria-pressed="true"><i></i></button>
+        </div>
+        <div class="item">
+          <div class="txt"><b>Voice languages</b><span class="note">English + Asante Twi commands</span></div>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:12px">
+        <b>Units</b>
+        <p class="note" style="margin:4px 0 8px">Speed and distance can show miles, kilometres, or both.</p>
+        <div class="units" id="units">
+          <button data-u="mph">mph</button>
+          <button data-u="kph">km/h</button>
+          <button data-u="both" class="on">Both</button>
+        </div>
+      </div>
+      <div class="list">
+        <div class="item">
+          <div class="txt"><b>Debug build</b><span class="note">This is a release build. Debug is off.</span></div>
+          <button class="toggle" disabled aria-pressed="false"><i></i></button>
+        </div>
+        <div class="item">
+          <div class="txt"><b>Allow phone backup</b><span class="note">Android backup of routes is off</span></div>
+          <button class="toggle" disabled aria-pressed="false"><i></i></button>
+        </div>
+      </div>
+      <div class="foot">
+        <div class="co">HWƐ SENTINEL</div>
+        <div class="note" style="margin-top:2px">Medase Unitelle LLC  ·  v2.0  ·  sideload</div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="nav" id="nav">
+    <a href="#drive" data-v="drive" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5 12Q12 6 19 12Q12 18 5 12Z"/><circle cx="12" cy="12" r="2.4"/></svg>Drive</a>
+    <a href="#quad" data-v="quad"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>Quad</a>
+    <a href="#voice" data-v="voice"><svg viewBox="0 0 24 24"><path d="M12 3v10"/><rect x="9" y="3" width="6" height="10" rx="3"/><path d="M6 11a6 6 0 0012 0M12 17v4"/></svg>Voice</a>
+    <a href="#insights" data-v="insights"><svg viewBox="0 0 24 24"><path d="M4 18V8m5 10V4m5 14v-7m5 7V6"/></svg>Insights</a>
+    <a href="#health" data-v="health"><svg viewBox="0 0 24 24"><path d="M4 13h3l2-4 3 8 2-4h6"/><path d="M5 7h.5M19 17h.5"/></svg>Health</a>
+  </nav>
+  <div class="toast" id="toast"></div>
+</div>
+
+<div class="player" id="player">
+  <video id="playerVid" controls playsinline></video>
+  <img id="playerImg" alt="Photo" class="hidden">
+  <button class="btn gold" id="bClosePlayer">Close</button>
+</div>
+
+<script src="lib/leaflet/leaflet.js"></script>
+<script src="lib/tf.min.js"></script>
+<script src="lib/coco-ssd.min.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

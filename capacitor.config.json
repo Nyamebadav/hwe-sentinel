@@ -1,0 +1,19 @@
+{
+  "appId": "com.medaseunitelle.hwesentinel",
+  "appName": "Hwɛ Sentinel",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#05060a",
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true },
+    "SpeechRecognition": {
+      "language": "en-US"
+    }
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
