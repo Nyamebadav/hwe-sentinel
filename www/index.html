@@ -12,9 +12,15 @@
    PICTURE: the live road view with AI detection boxes and HUD gauges, filling the first screen
    COLOUR and TYPE: void #05060a, gold #d4af37 for identity, cyan #2ee6ff for live data, red for danger; Cinzel Decorative brand, Space Mono data, Sora text
    LAYOUT: mobile-first app shell — header, live view, gauges, tabbed panels, bottom nav */
-:root{color-scheme:dark;--bg:#05060a;--panel:#0c0f17;--line:#1c2333;--ink:#e9edf5;--dim:#8a93a8;--gold:#d4af37;--cy:#2ee6ff;--red:#ff4d5e;--ok:#3ee08f}
+:root{color-scheme:dark;--bg:#05060a;--panel:#0c0f17;--line:#1c2333;--ink:#e9edf5;--dim:#8a93a8;--gold:#d4af37;--cy:#2ee6ff;--red:#ff4d5e;--ok:#3ee08f;
+--halo:#0f1a2b;--edge:#23304a;--shade:#000a;--btnA:#121826;--btnB:#0b0e16;--field:#080a10;--track:#1a2130;--navbg:#070910ee;--redTxt:#ffb3bb;--thumb:#0f2236;--glow:#2ee6ff88}
+:root[data-ui=light]{color-scheme:light;--bg:#eef2f7;--panel:#ffffff;--line:#d3dbe7;--ink:#0b1020;--dim:#566079;--gold:#8f6f0e;--cy:#007f99;--red:#d22a3c;--ok:#11875a;
+--halo:#ffffff;--edge:#c6d0de;--shade:#0b10201f;--btnA:#ffffff;--btnB:#f1f4f9;--field:#ffffff;--track:#e3e8f0;--navbg:#ffffffee;--redTxt:#b3192b;--thumb:#cfe3f2;--glow:#007f9933}
+:root{transition:background-color .3s}
+.theme{min-width:44px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer;display:grid;place-items:center;font:11px "Space Mono",monospace;color:var(--dim);gap:2px;padding:4px 8px}
+.theme svg{width:18px;height:18px;stroke:var(--gold);fill:none;stroke-width:1.8}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:radial-gradient(1200px 600px at 50% -200px,#0f1a2b 0,var(--bg) 60%) fixed,var(--bg);color:var(--ink);font:16px/1.5 Sora,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -200px,var(--halo) 0,var(--bg) 60%) fixed,var(--bg);color:var(--ink);font:16px/1.5 Sora,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
 header{display:flex;align-items:center;gap:12px;padding:14px max(4vw,16px)}
 .brand{font:700 22px/1 "Cinzel Decorative",serif;color:var(--gold);letter-spacing:.02em}
 .brand small{display:block;font:400 12px Sora;color:var(--dim);margin-top:4px;letter-spacing:0}
@@ -23,46 +29,46 @@ header{display:flex;align-items:center;gap:12px;padding:14px max(4vw,16px)}
 .dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}
 main{max-width:1100px;margin:0 auto;padding:0 max(4vw,16px)}
 .view{display:none}.view.act{display:block}
-.live{position:relative;aspect-ratio:16/10;border-radius:18px;overflow:hidden;border:1px solid #23304a;background:#000;box-shadow:0 0 0 1px #000,0 20px 60px #000a,inset 0 0 80px #2ee6ff14}
+.live{position:relative;aspect-ratio:16/10;border-radius:18px;overflow:hidden;border:1px solid var(--edge);background:#000;box-shadow:0 20px 60px var(--shade)}
 .live canvas,.live img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .live img{display:none}
-.hud{position:absolute;inset:0;pointer-events:none;font:12px "Space Mono",monospace}
+.hud{position:absolute;inset:0;pointer-events:none;font:12px "Space Mono",monospace;--cy:#2ee6ff;--gold:#ffd760;--ink:#fff;--glow:#2ee6ff88;color:#fff;text-shadow:0 1px 3px #000d}
 .hud .tl{position:absolute;top:12px;left:12px;display:flex;gap:8px;align-items:center}
-.rec{background:#ff4d5e22;border:1px solid var(--red);color:#ffb3bb;padding:3px 8px;border-radius:6px}
+.rec{background:#ff4d5e22;border:1px solid var(--red);color:#ffd0d5;padding:3px 8px;border-radius:6px}
 .rec::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-right:6px;animation:bl 1s infinite}
 @keyframes bl{50%{opacity:.2}}
 .hud .tr{position:absolute;top:12px;right:12px;text-align:right;color:var(--cy)}
 .hud .bl{position:absolute;bottom:12px;left:12px;color:var(--gold)}
 .speed{position:absolute;bottom:10px;right:14px;text-align:right;color:var(--ink)}
-.speed b{font:700 clamp(34px,8vw,56px)/1 "Space Mono",monospace;color:var(--cy);text-shadow:0 0 18px #2ee6ff88}
+.speed b{font:700 clamp(34px,8vw,56px)/1 "Space Mono",monospace;color:var(--cy);text-shadow:0 0 18px var(--glow)}
 .alert{position:absolute;left:50%;top:18%;transform:translateX(-50%);background:#ff4d5ed9;color:#fff;font:700 14px Sora;padding:8px 14px;border-radius:10px;display:none;white-space:nowrap}
 .gauges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
 .g{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .g span{display:block;font-size:12px;color:var(--dim)}
 .g b{font:700 20px "Space Mono",monospace;white-space:nowrap}
-.meter{height:6px;border-radius:9px;background:#1a2130;margin-top:6px;overflow:hidden}
+.meter{height:6px;border-radius:9px;background:var(--track);margin-top:6px;overflow:hidden}
 .meter i{display:block;height:100%;background:linear-gradient(90deg,var(--ok),var(--gold),var(--red));transition:width .4s}
 .acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 button,select,input{font:inherit;color:inherit}
-.btn{min-height:48px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(180deg,#121826,#0b0e16);cursor:pointer;font-size:14px;padding:8px}
+.btn{min-height:48px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(180deg,var(--btnA),var(--btnB));cursor:pointer;font-size:14px;padding:8px}
 .btn:hover{border-color:var(--cy)}.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
 .btn.gold{border-color:var(--gold);color:var(--gold)}
-.btn.red{border-color:var(--red);color:#ffb3bb}
+.btn.red{border-color:var(--red);color:var(--redTxt)}
 h2{font:700 22px/1.1 "Cinzel Decorative",serif;color:var(--gold);margin:22px 0 10px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
 .note{font-size:13px;color:var(--dim)}
 .clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
 .clip{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.clip .th{aspect-ratio:16/9;background:linear-gradient(160deg,#0f2236,#05060a);position:relative}
+.clip .th{aspect-ratio:16/9;background:linear-gradient(160deg,var(--thumb),var(--bg));position:relative}
 .clip .th img{width:100%;height:100%;object-fit:cover}
 .tag{position:absolute;top:6px;left:6px;font:11px "Space Mono";padding:2px 6px;border-radius:5px;background:#000a;border:1px solid var(--cy);color:var(--cy)}
-.tag.ev{border-color:var(--red);color:#ffb3bb}.tag.ph{border-color:var(--gold);color:var(--gold)}
+.tag.ev{border-color:var(--red);color:#ffd0d5}.tag.ph{border-color:var(--gold);color:var(--gold)}
 .clip p{margin:0;padding:8px 10px;font:12px "Space Mono";color:var(--dim);overflow-wrap:anywhere}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .filters button{min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
 .filters button.on{border-color:var(--cy);color:var(--cy)}
 label{display:block;font-size:13px;color:var(--dim);margin:10px 0 4px}
-input,select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:#080a10;padding:0 12px;font-size:16px}
+input,select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--field);padding:0 12px;font-size:16px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .log{font:12px/1.7 "Space Mono",monospace;max-height:220px;overflow:auto;color:var(--dim);white-space:pre-wrap}
 .log .ok{color:var(--ok)}.log .bad{color:var(--red)}
@@ -70,7 +76,7 @@ input,select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(
 .ring{width:96px;height:96px;flex:none}
 .ins{margin:0;padding-left:18px}.ins li{margin:6px 0}
 .cmd{display:flex;gap:8px}.cmd input{flex:1}
-nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:#070910ee;backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--navbg);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{min-height:62px;background:none;border:0;color:var(--dim);font-size:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
 nav button.on{color:var(--gold)}
 nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
@@ -80,9 +86,10 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
 </head>
 <body>
 <header>
-  <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="#d4af37" stroke-width="1.5"/><path d="M5 20Q20 6 35 20Q20 34 5 20Z" fill="none" stroke="#2ee6ff" stroke-width="1.5"/><circle cx="20" cy="20" r="5" fill="#d4af37"/><path d="M20 2v5M20 33v5M2 20h5M33 20h5" stroke="#d4af37" stroke-width="1.5"/></svg>
+  <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" style="stroke:var(--gold)" stroke-width="1.5"/><path d="M5 20Q20 6 35 20Q20 34 5 20Z" fill="none" style="stroke:var(--cy)" stroke-width="1.5"/><circle cx="20" cy="20" r="5" style="fill:var(--gold)"/><path d="M20 2v5M20 33v5M2 20h5M33 20h5" style="stroke:var(--gold)" stroke-width="1.5"/></svg>
   <div class="brand">HWƐ Sentinel<small>GD340 · 4‑channel AI co‑pilot</small></div>
   <div class="pill"><span class="dot" id="dot"></span><span id="stat">Demo mode</span></div>
+  <button class="theme" id="bTheme" aria-label="Change theme"><svg viewBox="0 0 24 24" id="thIcon"></svg><span id="thLbl">Auto</span></button>
 </header>
 
 <main>
@@ -124,7 +131,7 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
 <section class="view" id="v-ai">
   <h2>AI co‑pilot</h2>
   <div class="card score">
-    <svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" stroke="#1a2130" stroke-width="9" fill="none"/><circle id="arc" cx="50" cy="50" r="42" stroke="#d4af37" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="40" transform="rotate(-90 50 50)"/><text id="scoreT" x="50" y="58" text-anchor="middle" font-family="Space Mono" font-size="24" fill="#e9edf5">85</text></svg>
+    <svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" style="stroke:var(--track)" stroke-width="9" fill="none"/><circle id="arc" cx="50" cy="50" r="42" style="stroke:var(--gold)" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="40" transform="rotate(-90 50 50)"/><text id="scoreT" x="50" y="58" text-anchor="middle" font-family="Space Mono" font-size="24" style="fill:var(--ink)">85</text></svg>
     <div><b>Drive score</b><div class="note">Built from braking, following distance, speed and lane events in this session.</div></div>
   </div>
   <div class="card"><b>Insights</b><ul class="ins" id="ins"></ul></div>
@@ -193,6 +200,21 @@ const PRESETS={
 };
 let P=PRESETS.viidure;
 const NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+/* ---- theme: auto / light / dark, remembered on this phone ---- */
+const MODES=['auto','light','dark'];let mode='auto';
+try{mode=localStorage.getItem('hwe-theme')||'auto'}catch(e){}
+const mq=matchMedia('(prefers-color-scheme: light)');
+function isLight(){if(mode!=='auto')return mode==='light';const h=document.documentElement.dataset.theme;return h?h==='light':mq.matches}
+const ICONS={auto:'<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 010 16z" style="fill:var(--gold)"/>',
+  light:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
+  dark:'<path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/>'};
+function applyTheme(){document.documentElement.dataset.ui=isLight()?'light':'dark';
+  document.getElementById('thIcon').innerHTML=ICONS[mode];document.getElementById('thLbl').textContent=mode[0].toUpperCase()+mode.slice(1)}
+document.getElementById('bTheme').onclick=()=>{mode=MODES[(MODES.indexOf(mode)+1)%3];try{localStorage.setItem('hwe-theme',mode)}catch(e){}applyTheme()};
+mq.addEventListener('change',applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+applyTheme();
+
 const toast=t=>{$('toast').textContent=t;clearTimeout(toast.h);toast.h=setTimeout(()=>$('toast').textContent='',3500)};
 const clog=(t,c)=>{const d=document.createElement('div');if(c)d.className=c;d.textContent=new Date().toLocaleTimeString()+'  '+t;$('clog').prepend(d)};
 const ilog=t=>{S.events.unshift(new Date().toLocaleTimeString()+'  '+t);$('ilog').textContent=S.events.slice(0,40).join('\n')};
@@ -274,12 +296,12 @@ const roC=new ResizeObserver(fit);roC.observe(cv);
 const spawn=()=>cars.push({lane:[-1,0,1][Math.random()*3|0],z:1,kind:Math.random()<.15?'TRUCK':Math.random()<.1?'PERSON':'CAR',c:(80+Math.random()*19|0)});
 function frame(){
   t+=1;const hz=H*.42;
-  const sky=cx.createLinearGradient(0,0,0,hz);sky.addColorStop(0,S.night?'#000':'#02040a');sky.addColorStop(1,S.night?'#06281a':'#0d2238');
+  const L=isLight()&&!S.night,sky=cx.createLinearGradient(0,0,0,hz);sky.addColorStop(0,S.night?'#000':L?'#8fc7ea':'#02040a');sky.addColorStop(1,S.night?'#06281a':L?'#e6f3fb':'#0d2238');
   cx.fillStyle=sky;cx.fillRect(0,0,W,hz);
-  cx.fillStyle=S.night?'#020a06':'#05070c';cx.fillRect(0,hz,W,H-hz);
-  const tint=S.night?'#3ee08f':'#2ee6ff';
+  cx.fillStyle=S.night?'#020a06':L?'#5d6470':'#05070c';cx.fillRect(0,hz,W,H-hz);
+  const tint=S.night?'#3ee08f':L?'#ffffff':'#2ee6ff';
   // city silhouette
-  cx.fillStyle='#0a1220';for(let i=0;i<24;i++){const bw=W/24,bh=(Math.sin(i*7.3)+1.4)*H*.06;cx.fillRect(i*bw,hz-bh,bw-2,bh)}
+  cx.fillStyle=L?'#9fb3c6':'#0a1220';for(let i=0;i<24;i++){const bw=W/24,bh=(Math.sin(i*7.3)+1.4)*H*.06;cx.fillRect(i*bw,hz-bh,bw-2,bh)}
   // road
   cx.strokeStyle=tint+'55';cx.lineWidth=1;
   for(let i=0;i<14;i++){const p=((i/14)+(t*S.speed/4000)%(1/14))%1,y=hz+(H-hz)*p*p;cx.globalAlpha=p;cx.beginPath();cx.moveTo(0,y);cx.lineTo(W,y);cx.stroke()}
@@ -290,7 +312,7 @@ function frame(){
   let near=0;
   cars.forEach(c=>{c.z-=.0016*(S.speed/40+.3)*(c.lane===0?.35:1);
     const p=1-c.z,y=hz+(H-hz)*p*p,s=12+p*p*W*.32,x=W/2+c.lane*p*p*W*.3-s/2,h=s*(c.kind==='TRUCK'?.9:c.kind==='PERSON'?1.6:.6),w=c.kind==='PERSON'?s*.4:s;
-    cx.fillStyle='#111a29';cx.fillRect(x,y-h,w,h);cx.fillStyle='#ff4d5e';cx.fillRect(x+2,y-h*.35,w*.15,3);cx.fillRect(x+w-2-w*.15,y-h*.35,w*.15,3);
+    cx.fillStyle=L?'#2b3442':'#111a29';cx.fillRect(x,y-h,w,h);cx.fillStyle='#ff4d5e';cx.fillRect(x+2,y-h*.35,w*.15,3);cx.fillRect(x+w-2-w*.15,y-h*.35,w*.15,3);
     const danger=c.lane===0&&p>.55;if(c.lane===0)near=Math.max(near,p);
     cx.strokeStyle=danger?'#ff4d5e':'#d4af37';cx.lineWidth=1.5;cx.strokeRect(x-4,y-h-4,w+8,h+8);
     cx.fillStyle=danger?'#ff4d5e':'#d4af37';cx.font='11px Space Mono';cx.fillText(c.kind+' '+c.c+'% '+Math.max(2,(c.z*80)|0)+'m',x-4,y-h-8)});
