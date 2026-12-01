@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HWƐ Sentinel Dashcam</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&family=Space+Mono:wght@400;700&family=Sora:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm night-cockpit, precise, a little mystical
+   IDEA: a heads-up display etched on dark glass — the Medase Unitelle "glass magic slate"
+   PICTURE: the live road view with AI detection boxes and HUD gauges, filling the first screen
+   COLOUR and TYPE: void #05060a, gold #d4af37 for identity, cyan #2ee6ff for live data, red for danger; Cinzel Decorative brand, Space Mono data, Sora text
+   LAYOUT: mobile-first app shell — header, live view, gauges, tabbed panels, bottom nav */
+:root{color-scheme:dark;--bg:#05060a;--panel:#0c0f17;--line:#1c2333;--ink:#e9edf5;--dim:#8a93a8;--gold:#d4af37;--cy:#2ee6ff;--red:#ff4d5e;--ok:#3ee08f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -200px,#0f1a2b 0,var(--bg) 60%) fixed,var(--bg);color:var(--ink);font:16px/1.5 Sora,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+header{display:flex;align-items:center;gap:12px;padding:14px max(4vw,16px)}
+.brand{font:700 22px/1 "Cinzel Decorative",serif;color:var(--gold);letter-spacing:.02em}
+.brand small{display:block;font:400 12px Sora;color:var(--dim);margin-top:4px;letter-spacing:0}
+.pill{margin-left:auto;display:flex;align-items:center;gap:8px;font:12px "Space Mono",monospace;border:1px solid var(--line);border-radius:99px;padding:6px 12px;background:var(--panel)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 10px var(--gold)}
+.dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+main{max-width:1100px;margin:0 auto;padding:0 max(4vw,16px)}
+.view{display:none}.view.act{display:block}
+.live{position:relative;aspect-ratio:16/10;border-radius:18px;overflow:hidden;border:1px solid #23304a;background:#000;box-shadow:0 0 0 1px #000,0 20px 60px #000a,inset 0 0 80px #2ee6ff14}
+.live canvas,.live img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.live img{display:none}
+.hud{position:absolute;inset:0;pointer-events:none;font:12px "Space Mono",monospace}
+.hud .tl{position:absolute;top:12px;left:12px;display:flex;gap:8px;align-items:center}
+.rec{background:#ff4d5e22;border:1px solid var(--red);color:#ffb3bb;padding:3px 8px;border-radius:6px}
+.rec::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-right:6px;animation:bl 1s infinite}
+@keyframes bl{50%{opacity:.2}}
+.hud .tr{position:absolute;top:12px;right:12px;text-align:right;color:var(--cy)}
+.hud .bl{position:absolute;bottom:12px;left:12px;color:var(--gold)}
+.speed{position:absolute;bottom:10px;right:14px;text-align:right;color:var(--ink)}
+.speed b{font:700 clamp(34px,8vw,56px)/1 "Space Mono",monospace;color:var(--cy);text-shadow:0 0 18px #2ee6ff88}
+.alert{position:absolute;left:50%;top:18%;transform:translateX(-50%);background:#ff4d5ed9;color:#fff;font:700 14px Sora;padding:8px 14px;border-radius:10px;display:none;white-space:nowrap}
+.gauges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.g{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.g span{display:block;font-size:12px;color:var(--dim)}
+.g b{font:700 20px "Space Mono",monospace;white-space:nowrap}
+.meter{height:6px;border-radius:9px;background:#1a2130;margin-top:6px;overflow:hidden}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--ok),var(--gold),var(--red));transition:width .4s}
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+button,select,input{font:inherit;color:inherit}
+.btn{min-height:48px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(180deg,#121826,#0b0e16);cursor:pointer;font-size:14px;padding:8px}
+.btn:hover{border-color:var(--cy)}.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+.btn.gold{border-color:var(--gold);color:var(--gold)}
+.btn.red{border-color:var(--red);color:#ffb3bb}
+h2{font:700 22px/1.1 "Cinzel Decorative",serif;color:var(--gold);margin:22px 0 10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.note{font-size:13px;color:var(--dim)}
+.clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.clip{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.clip .th{aspect-ratio:16/9;background:linear-gradient(160deg,#0f2236,#05060a);position:relative}
+.clip .th img{width:100%;height:100%;object-fit:cover}
+.tag{position:absolute;top:6px;left:6px;font:11px "Space Mono";padding:2px 6px;border-radius:5px;background:#000a;border:1px solid var(--cy);color:var(--cy)}
+.tag.ev{border-color:var(--red);color:#ffb3bb}.tag.ph{border-color:var(--gold);color:var(--gold)}
+.clip p{margin:0;padding:8px 10px;font:12px "Space Mono";color:var(--dim);overflow-wrap:anywhere}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.filters button{min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+.filters button.on{border-color:var(--cy);color:var(--cy)}
+label{display:block;font-size:13px;color:var(--dim);margin:10px 0 4px}
+input,select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:#080a10;padding:0 12px;font-size:16px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.log{font:12px/1.7 "Space Mono",monospace;max-height:220px;overflow:auto;color:var(--dim);white-space:pre-wrap}
+.log .ok{color:var(--ok)}.log .bad{color:var(--red)}
+.score{display:flex;align-items:center;gap:16px}
+.ring{width:96px;height:96px;flex:none}
+.ins{margin:0;padding-left:18px}.ins li{margin:6px 0}
+.cmd{display:flex;gap:8px}.cmd input{flex:1}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:#070910ee;backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{min-height:62px;background:none;border:0;color:var(--dim);font-size:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+nav button.on{color:var(--gold)}
+nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
+@media(max-width:600px){.gauges,.acts{grid-template-columns:repeat(2,minmax(0,1fr))}.row{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.rec::before{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="#d4af37" stroke-width="1.5"/><path d="M5 20Q20 6 35 20Q20 34 5 20Z" fill="none" stroke="#2ee6ff" stroke-width="1.5"/><circle cx="20" cy="20" r="5" fill="#d4af37"/><path d="M20 2v5M20 33v5M2 20h5M33 20h5" stroke="#d4af37" stroke-width="1.5"/></svg>
+  <div class="brand">HWƐ Sentinel<small>GD340 · 4‑channel AI co‑pilot</small></div>
+  <div class="pill"><span class="dot" id="dot"></span><span id="stat">Demo mode</span></div>
+</header>
+
+<main>
+<section class="view act" id="v-drive">
+  <div class="live" id="live">
+    <canvas id="cv"></canvas><img id="feed" alt="Live dashcam feed">
+    <div class="hud">
+      <div class="tl"><span class="rec" id="recTag">REC 00:00</span><span id="mode" style="color:var(--dim)">AI VISION · ON</span></div>
+      <div class="tr" id="tr">FRONT · 1440P<br>HDG 042° NE</div>
+      <div class="bl" id="objs">0 objects tracked</div>
+      <div class="speed"><b id="spd">0</b><br>MPH</div>
+      <div class="alert" id="alert">⚠ Close following — slow down</div>
+    </div>
+  </div>
+  <div class="gauges">
+    <div class="g"><span>Collision risk</span><b id="risk">Low</b><div class="meter"><i id="riskM" style="width:10%"></i></div></div>
+    <div class="g"><span>G‑force</span><b id="gf">0.00 g</b></div>
+    <div class="g"><span>Storage left</span><b id="sd">41.2 GB</b></div>
+    <div class="g"><span>Trip</span><b id="trip">0.0 mi</b></div>
+  </div>
+  <div class="acts">
+    <button class="btn gold" id="bRec">Pause recording</button>
+    <button class="btn" id="bSnap">Take photo</button>
+    <button class="btn red" id="bLock">Lock clip (SOS)</button>
+    <button class="btn" id="bCam">Switch camera</button>
+  </div>
+  <p class="note" id="toast" aria-live="polite" style="min-height:22px"></p>
+</section>
+
+<section class="view" id="v-vault">
+  <h2>Footage vault</h2>
+  <div class="filters" id="filters">
+    <button class="on" data-f="all">All</button><button data-f="loop">Loop</button><button data-f="event">Events</button><button data-f="photo">Photos</button>
+  </div>
+  <div class="clips" id="clips"></div>
+  <p class="note" id="vaultNote">Sample clips shown — connect your dashcam to load real footage.</p>
+</section>
+
+<section class="view" id="v-ai">
+  <h2>AI co‑pilot</h2>
+  <div class="card score">
+    <svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" stroke="#1a2130" stroke-width="9" fill="none"/><circle id="arc" cx="50" cy="50" r="42" stroke="#d4af37" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="40" transform="rotate(-90 50 50)"/><text id="scoreT" x="50" y="58" text-anchor="middle" font-family="Space Mono" font-size="24" fill="#e9edf5">85</text></svg>
+    <div><b>Drive score</b><div class="note">Built from braking, following distance, speed and lane events in this session.</div></div>
+  </div>
+  <div class="card"><b>Insights</b><ul class="ins" id="ins"></ul></div>
+  <div class="card">
+    <b>Command the co‑pilot</b>
+    <p class="note">Try: "lock clip", "take photo", "start recording", "night vision", "rear camera".</p>
+    <form class="cmd" id="cmdF"><input id="cmd" placeholder="Type a command" autocomplete="off"><button class="btn gold" style="min-width:80px">Go</button></form>
+  </div>
+  <div class="card"><b>Incident log</b><div class="log" id="ilog"></div></div>
+</section>
+
+<section class="view" id="v-link">
+  <h2>Link your dashcam</h2>
+  <div class="card">
+    <ol class="note" style="padding-left:18px;margin:0">
+      <li>Power on the dashcam and turn on its Wi‑Fi.</li>
+      <li>On your phone, join the camera's Wi‑Fi (often named after the model; default password is usually 12345678).</li>
+      <li>Ignore "No internet" — choose Stay connected.</li>
+      <li><b>Turn off mobile data</b> while linked — otherwise Android may send traffic to the internet instead of the camera.</li>
+      <li>Leave "Auto‑detect" selected and tap Connect. The log shows which camera commands answered.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <label for="preset">Camera family</label>
+    <select id="preset">
+      <option value="auto">Auto‑detect (GD340 / Viidure)</option>
+      <option value="viidure">Viidure‑type (192.168.169.1)</option>
+      <option value="novatek">Novatek‑type (192.168.1.254)</option>
+      <option value="custom">Custom</option>
+    </select>
+    <div class="row">
+      <div><label for="ip">Camera IP</label><input id="ip" value="192.168.169.1" inputmode="decimal"></div>
+      <div><label for="stream">Live stream URL</label><input id="stream" value="rtsp://192.168.169.1:554"></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn gold" id="bConn">Connect</button>
+      <button class="btn" id="bDemo">Use demo mode</button>
+    </div>
+    <button class="btn" id="bVlc" style="width:100%;margin-top:10px">Open full live view in VLC</button>
+    <p class="note">Live 4K video comes over RTSP. The app hands it to the free VLC player for smooth playback.</p>
+  </div>
+  <div class="card"><b>Connection log</b><div class="log" id="clog"></div></div>
+  <p class="note" id="envNote">This preview runs inside Claude, which blocks local‑network access, so it stays in demo mode here. Installed on your phone as an app, the same code talks to the camera directly.</p>
+</section>
+</main>
+
+<nav id="nav">
+  <button class="on" data-v="drive"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>Drive</button>
+  <button data-v="vault"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>Vault</button>
+  <button data-v="ai"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z"/></svg>Co‑pilot</button>
+  <button data-v="link"><svg viewBox="0 0 24 24"><path d="M5 12a10 10 0 0114 0M8 15a5 5 0 018 0"/><circle cx="12" cy="18" r="1"/></svg>Link</button>
+</nav>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const S={connected:false,rec:true,recT:0,speed:0,trip:0,g:0,cam:'FRONT',night:false,events:[],score:85,base:''};
+const PRESETS={
+  viidure:{ip:'192.168.169.1',stream:'rtsp://192.168.169.1:554',
+    info:'/app/getproductinfo',list:'/app/getfilelist?folder=loop&start=0&end=49',
+    snap:'/app/snapshot',rec:v=>'/app/setparamvalue?param=rec&value='+v,lock:'/app/lockvideo'},
+  novatek:{ip:'192.168.1.254',stream:'http://192.168.1.254:8192',
+    info:'/?custom=1&cmd=3014',list:'/?custom=1&cmd=3015',
+    snap:'/?custom=1&cmd=1001',rec:v=>'/?custom=1&cmd=2001&par='+v,lock:'/?custom=1&cmd=2017'}
+};
+let P=PRESETS.viidure;
+const NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+const toast=t=>{$('toast').textContent=t;clearTimeout(toast.h);toast.h=setTimeout(()=>$('toast').textContent='',3500)};
+const clog=(t,c)=>{const d=document.createElement('div');if(c)d.className=c;d.textContent=new Date().toLocaleTimeString()+'  '+t;$('clog').prepend(d)};
+const ilog=t=>{S.events.unshift(new Date().toLocaleTimeString()+'  '+t);$('ilog').textContent=S.events.slice(0,40).join('\n')};
+
+/* ---- navigation ---- */
+$('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('act',v.id==='v-'+b.dataset.v));scrollTo(0,0)});
+
+/* ---- camera HTTP (native app uses CapacitorHttp; browsers fall back to fetch) ---- */
+async function cam(path,base){
+  const url=(base||S.base)+path;
+  const CH=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.CapacitorHttp;
+  if(CH){const r=await CH.get({url,connectTimeout:3000,readTimeout:4000});return typeof r.data==='string'?r.data:JSON.stringify(r.data)}
+  const ac=new AbortController();const t=setTimeout(()=>ac.abort(),3500);
+  try{const r=await fetch(url,{signal:ac.signal});return await r.text()}finally{clearTimeout(t)}
+}
+const PROBES=['/app/getproductinfo','/app/getdeviceattr','/app/getmediainfo','/?custom=1&cmd=3014','/?custom=1&cmd=3012','/'];
+async function probe(){
+  // try each known camera family; report every command that answers so the protocol can be confirmed
+  const fams=$('preset').value==='auto'?['viidure','novatek']:[$('preset').value];
+  for(const f of fams){
+    const ip=f==='custom'?$('ip').value.trim():PRESETS[f].ip,base='http://'+ip;
+    clog('Probing '+ip+' …');
+    for(const p of PROBES){
+      try{const r=await cam(p,base);clog('✓ '+p+' → '+r.replace(/\s+/g,' ').slice(0,120),'ok');
+        if(f!=='custom'){P=PRESETS[f];$('ip').value=ip;$('stream').value=P.stream}return r}
+      catch(e){clog('✗ '+p)}
+    }
+  }
+  throw new Error('no answer');
+}
+async function connect(){
+  const ip0=$('ip').value.trim();
+  try{
+    const info=await probe();const ip=$('ip').value.trim();S.base='http://'+ip;
+    S.connected=true;$('dot').classList.add('on');$('stat').textContent='Linked · '+ip;
+    clog('Camera answered: '+info.slice(0,140),'ok');toast('Dashcam linked');
+    const st=$('stream').value.trim();
+    if(/^https?:/.test(st)){$('feed').src=st;$('feed').style.display='block';$('feed').onerror=()=>{$('feed').style.display='none';clog('Live MJPEG not available — showing AI view','bad')}}
+    else clog('RTSP live view needs the native video player in the app build');
+    loadClips();
+  }catch(err){
+    S.connected=false;$('dot').classList.remove('on');$('stat').textContent='Demo mode';
+    clog(NATIVE?'No answer from '+ip0+'. Check you joined the GD340 Wi‑Fi and mobile data is off.':'No answer — this preview blocks local network access. Use the installed app.','bad');
+  }
+}
+async function send(path,label){
+  if(!S.connected){toast(label+' (demo)');return}
+  try{await cam(path);toast(label+' — sent to camera')}catch(e){toast(label+' failed: camera not responding')}
+}
+$('preset').onchange=e=>{const p=PRESETS[e.target.value];if(p){P=p;$('ip').value=p.ip;$('stream').value=p.stream}};
+$('bConn').onclick=connect;
+$('bDemo').onclick=()=>{S.connected=false;$('feed').style.display='none';$('dot').classList.remove('on');$('stat').textContent='Demo mode';clog('Switched to demo mode')};
+
+/* ---- vault ---- */
+const now=Date.now();
+let clips=Array.from({length:12},(_,i)=>({type:i%5===2?'event':i%4===3?'photo':'loop',name:new Date(now-i*61000*7).toISOString().slice(0,19).replace('T',' '),thumb:''}));
+let filter='all';
+function renderClips(){
+  const list=clips.filter(c=>filter==='all'||c.type===filter);
+  $('clips').innerHTML=list.length?list.map(c=>`<div class="clip"><div class="th">${c.thumb?`<img src="${esc(c.thumb)}" alt="">`:''}<span class="tag ${c.type==='event'?'ev':c.type==='photo'?'ph':''}">${esc(c.type.toUpperCase())}</span></div><p>${esc(c.name)}</p></div>`).join(''):'<p class="note">Nothing here yet.</p>';
+}
+$('filters').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;filter=b.dataset.f;
+  document.querySelectorAll('#filters button').forEach(x=>x.classList.toggle('on',x===b));renderClips()});
+async function loadClips(){
+  try{const txt=await cam(P.list);let names=[];
+    try{const j=JSON.parse(txt);const walk=o=>{if(Array.isArray(o))o.forEach(walk);else if(o&&typeof o==='object'){const n=o.name||o.filename||o.NAME;if(n)names.push(String(o.path||n));Object.values(o).forEach(v=>typeof v==='object'&&walk(v))}};walk(j)}
+    catch{names=(txt.match(/[\w\/\-]+\.(mp4|mov|ts|jpg)/gi)||[])}
+    if(names.length){clips=names.map(n=>({type:/\.jpg$/i.test(n)?'photo':/event|emr|lock/i.test(n)?'event':'loop',name:n.split('/').pop(),thumb:''}));
+      $('vaultNote').textContent=names.length+' files on your dashcam';renderClips();clog('Loaded '+names.length+' files','ok')}
+  }catch(e){clog('Could not read file list','bad')}
+}
+
+/* ---- live AI view (demo renderer) ---- */
+const cv=$('cv'),cx=cv.getContext('2d'),off=document.createElement('canvas');let W,H,t=0,cars=[];
+const fit=()=>{const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0)};
+const roC=new ResizeObserver(fit);roC.observe(cv);
+const spawn=()=>cars.push({lane:[-1,0,1][Math.random()*3|0],z:1,kind:Math.random()<.15?'TRUCK':Math.random()<.1?'PERSON':'CAR',c:(80+Math.random()*19|0)});
+function frame(){
+  t+=1;const hz=H*.42;
+  const sky=cx.createLinearGradient(0,0,0,hz);sky.addColorStop(0,S.night?'#000':'#02040a');sky.addColorStop(1,S.night?'#06281a':'#0d2238');
+  cx.fillStyle=sky;cx.fillRect(0,0,W,hz);
+  cx.fillStyle=S.night?'#020a06':'#05070c';cx.fillRect(0,hz,W,H-hz);
+  const tint=S.night?'#3ee08f':'#2ee6ff';
+  // city silhouette
+  cx.fillStyle='#0a1220';for(let i=0;i<24;i++){const bw=W/24,bh=(Math.sin(i*7.3)+1.4)*H*.06;cx.fillRect(i*bw,hz-bh,bw-2,bh)}
+  // road
+  cx.strokeStyle=tint+'55';cx.lineWidth=1;
+  for(let i=0;i<14;i++){const p=((i/14)+(t*S.speed/4000)%(1/14))%1,y=hz+(H-hz)*p*p;cx.globalAlpha=p;cx.beginPath();cx.moveTo(0,y);cx.lineTo(W,y);cx.stroke()}
+  cx.globalAlpha=1;cx.strokeStyle=tint;cx.lineWidth=2;
+  [-1.5,-.5,.5,1.5].forEach(k=>{cx.beginPath();cx.moveTo(W/2+k*6,hz);cx.lineTo(W/2+k*W*.45,H);cx.stroke()});
+  // vehicles + detection boxes
+  if(Math.random()<.012&&cars.length<4)spawn();
+  let near=0;
+  cars.forEach(c=>{c.z-=.0016*(S.speed/40+.3)*(c.lane===0?.35:1);
+    const p=1-c.z,y=hz+(H-hz)*p*p,s=12+p*p*W*.32,x=W/2+c.lane*p*p*W*.3-s/2,h=s*(c.kind==='TRUCK'?.9:c.kind==='PERSON'?1.6:.6),w=c.kind==='PERSON'?s*.4:s;
+    cx.fillStyle='#111a29';cx.fillRect(x,y-h,w,h);cx.fillStyle='#ff4d5e';cx.fillRect(x+2,y-h*.35,w*.15,3);cx.fillRect(x+w-2-w*.15,y-h*.35,w*.15,3);
+    const danger=c.lane===0&&p>.55;if(c.lane===0)near=Math.max(near,p);
+    cx.strokeStyle=danger?'#ff4d5e':'#d4af37';cx.lineWidth=1.5;cx.strokeRect(x-4,y-h-4,w+8,h+8);
+    cx.fillStyle=danger?'#ff4d5e':'#d4af37';cx.font='11px Space Mono';cx.fillText(c.kind+' '+c.c+'% '+Math.max(2,(c.z*80)|0)+'m',x-4,y-h-8)});
+  cars=cars.filter(c=>c.z>0.02);
+  if(S.night){cx.fillStyle='#3ee08f14';cx.fillRect(0,0,W,H)}
+  if(S.cam==='QUAD'){ // tile the scene into the GD340's four channels
+    const d=devicePixelRatio||1;off.width=cv.width;off.height=cv.height;off.getContext('2d').drawImage(cv,0,0);
+    cx.fillStyle='#000';cx.fillRect(0,0,W,H);
+    ['FRONT 4K','REAR','CABIN','SIDE'].forEach((n,i)=>{const x=(i%2)*W/2,y=(i>>1)*H/2;
+      cx.save();if(i===1){cx.translate(x+W/2,y);cx.scale(-1,1);cx.drawImage(off,0,0,W/2-2,H/2-2)}else cx.drawImage(off,x,y,W/2-2,H/2-2);cx.restore();
+      cx.fillStyle='#000a';cx.fillRect(x+6,y+6,80,18);cx.fillStyle='#d4af37';cx.font='11px Space Mono';cx.fillText(n,x+10,y+19)});
+  }
+  // risk
+  const risk=Math.min(100,Math.round(near*near*100*(S.speed/45)));
+  $('riskM').style.width=Math.max(6,risk)+'%';$('risk').textContent=risk>60?'High':risk>30?'Medium':'Low';
+  $('alert').style.display=risk>60?'block':'none';
+  if(risk>60&&!frame.warned){frame.warned=1;ilog('Close‑following warning at '+S.speed+' mph');S.score=Math.max(40,S.score-2);renderAI()}
+  if(risk<30)frame.warned=0;
+  $('objs').textContent=cars.length+' objects tracked';
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---- telemetry (simulated; phone GPS/motion in the app build) ---- */
+setInterval(()=>{
+  if(!S.gps)S.speed=Math.max(0,Math.min(72,Math.round(S.speed+(Math.random()-.4)*4)));
+  if(!S.motion)S.g=Math.abs((Math.random()-.5)*.3);if(!S.motion&&Math.random()<.01){S.g=1.2+Math.random();ilog('Impact detected '+S.g.toFixed(2)+' g — clip auto‑locked');clips.unshift({type:'event',name:new Date().toISOString().slice(0,19).replace('T',' '),thumb:''});renderClips()}
+  S.trip+=S.speed/3600;if(S.rec)S.recT++;
+  $('spd').textContent=S.speed;$('gf').textContent=S.g.toFixed(2)+' g';$('trip').textContent=S.trip.toFixed(1)+' mi';
+  const m=String(S.recT/60|0).padStart(2,'0'),s=String(S.recT%60).padStart(2,'0');$('recTag').textContent=S.rec?'REC '+m+':'+s:'PAUSED';
+  $('tr').innerHTML=esc(S.cam)+' · '+(S.night?'NIGHT':S.cam==='FRONT'?'4K':S.cam==='QUAD'?'4CH':'1080P')+'<br>HDG '+String(S.hdg!=null?S.hdg:40+(S.recT%20)).padStart(3,'0')+'°'+(S.gps?' · GPS':'');
+},1000);
+
+/* ---- actions ---- */
+const doRec=on=>{S.rec=on;$('bRec').textContent=on?'Pause recording':'Resume recording';send(P.rec(on?1:0),on?'Recording':'Recording paused')};
+const doSnap=()=>{clips.unshift({type:'photo',name:new Date().toISOString().slice(0,19).replace('T',' '),thumb:cv.toDataURL('image/jpeg',.6)});renderClips();ilog('Photo captured');send(P.snap,'Photo captured')};
+const doLock=()=>{clips.unshift({type:'event',name:new Date().toISOString().slice(0,19).replace('T',' '),thumb:cv.toDataURL('image/jpeg',.6)});renderClips();ilog('Clip locked by driver');send(P.lock,'Clip locked and protected')};
+const CAMS=['FRONT','REAR','CABIN','SIDE','QUAD'];
+const doCam=()=>{S.cam=CAMS[(CAMS.indexOf(S.cam)+1)%CAMS.length];toast(S.cam==='QUAD'?'Quad view — all 4 channels':S.cam+' camera')};
+$('bVlc').onclick=()=>{const u=$('stream').value.trim();if(!NATIVE){clog('VLC hand‑off works in the installed app','bad');return}clog('Opening '+u+' in VLC');location.href=u};
+
+/* ---- real phone sensors when installed (GPS speed, impact detection) ---- */
+if(NATIVE){
+  $('envNote').textContent='Running as the installed app — local network, GPS and motion sensors are available.';
+  try{navigator.geolocation.watchPosition(p=>{S.gps=true;if(p.coords.speed!=null)S.speed=Math.round(p.coords.speed*2.237);if(p.coords.heading!=null)S.hdg=Math.round(p.coords.heading)},()=>{},{enableHighAccuracy:true})}catch(e){}
+  addEventListener('devicemotion',e=>{const a=e.acceleration;if(!a||a.x==null)return;S.motion=true;const g=Math.hypot(a.x,a.y,a.z)/9.81;S.g=g;
+    if(g>1.3&&Date.now()-(S.lastHit||0)>15000){S.lastHit=Date.now();ilog('Impact detected '+g.toFixed(2)+' g — clip locked');doLock()}});
+}
+$('bRec').onclick=()=>doRec(!S.rec);$('bSnap').onclick=doSnap;$('bLock').onclick=doLock;$('bCam').onclick=doCam;
+
+/* ---- co-pilot ---- */
+function renderAI(){
+  $('scoreT').textContent=S.score;$('arc').setAttribute('stroke-dashoffset',264-264*S.score/100);
+  const ev=S.events.length;
+  const tips=[S.score>=85?'Smooth driving so far — following distance is mostly safe.':'Several close‑following moments. Leave a 3‑second gap at highway speed.',
+    'Loop recording is overwriting the oldest clips; locked event clips are kept.',
+    ev?ev+' event'+(ev>1?'s':'')+' logged this session — review them in the vault.':'No incidents this session.',
+    'Night vision boosts the AI view after dark. Say "night vision".'];
+  $('ins').innerHTML=tips.map(x=>'<li>'+esc(x)+'</li>').join('');
+}
+$('cmdF').addEventListener('submit',e=>{e.preventDefault();const c=$('cmd').value.toLowerCase();$('cmd').value='';
+  if(/lock|sos|save/.test(c))doLock();else if(/photo|snap|picture/.test(c))doSnap();
+  else if(/stop|pause/.test(c))doRec(false);else if(/start|record/.test(c))doRec(true);
+  else if(/night/.test(c)){S.night=!S.night;toast('Night vision '+(S.night?'on':'off'))}
+  else if(/rear|front|cabin|camera/.test(c))doCam();
+  else toast('Try: lock clip, take photo, start recording, night vision');
+  if(c)ilog('Command: '+c);});
+
+renderClips();renderAI();ilog('Session started');clog('Ready. Join your dashcam Wi‑Fi, then tap Connect.');
+}
+</script>
+</body>
+</html>

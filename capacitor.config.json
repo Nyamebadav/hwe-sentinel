@@ -1,0 +1,7 @@
+{
+  "appId": "com.medaseunitelle.hwesentinel",
+  "appName": "HWE Sentinel",
+  "webDir": "www",
+  "server": { "androidScheme": "http", "cleartext": true },
+  "plugins": { "CapacitorHttp": { "enabled": true } }
+}
