@@ -246,3 +246,17 @@ label.lbl{display:block;font-size:11px;color:var(--dim);margin-top:6px}
 .hits{margin-top:8px;display:flex;flex-direction:column;gap:6px}
 .hits .hit{display:flex;gap:8px;align-items:flex-start}
 .hits .hit b{flex:1;min-width:0;font-size:11px;font-weight:600;word-break:break-all}
+
+#chanToggles .item{padding:8px 0}
+#camSettings .setrow{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+#camSettings .setrow b{flex:1;min-width:90px;font-size:12px}
+#camSettings select.field{flex:1;min-width:120px}
+.vclip{text-align:left}
+.vclip .meta{display:block;font-size:10px;color:var(--dim);margin-top:2px}
+.vclip .acts{display:flex;gap:6px;margin-top:6px}
+.vclip .acts button{flex:1;font-size:10px;padding:6px 4px}
+#telnetWarn.alert, .alert#telnetWarn{background:#3a1a14;border:1px solid #ff8a96}
+.grid3.n3{grid-template-columns:repeat(3,1fr)}
+.grid3.n2{grid-template-columns:repeat(2,1fr)}
+.grid3.n1{grid-template-columns:1fr}
+.ch[hidden]{display:none}

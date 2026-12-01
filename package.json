@@ -1,6 +1,6 @@
 {
   "name": "hwe-sentinel",
-  "version": "2.0.3",
+  "version": "2.1.0",
   "private": true,
   "description": "HWƐ Sentinel — on-device dashcam AI co-pilot by Medase Unitelle LLC",
   "scripts": {

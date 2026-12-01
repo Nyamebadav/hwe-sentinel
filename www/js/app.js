@@ -1,4 +1,4 @@
-/* HWƐ Sentinel v2.0.3 — Medase Unitelle LLC
+/* HWƐ Sentinel v2.1.0 — Medase Unitelle LLC
    On-device dashcam co-pilot. Demo mode works without a camera. */
 (() => {
 'use strict';
@@ -13,6 +13,16 @@ const NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.is
 const CAP = window.Capacitor && Capacitor.Plugins || {};
 
 const PRESETS = {
+  gd340: {
+    ip:'192.168.1.1', stream:'rtsp://192.168.1.1:554/liveRTSP/av4',
+    info:'/cgi-bin/Config.cgi?action=get&property=*', list:'/cgi-bin/Config.cgi?action=dir&property=Normal&format=all&count=20&from=0',
+    snap:'/cgi-bin/Config.cgi?action=set&property=Video&value=capture',
+    rec:v=>'/cgi-bin/Config.cgi?action=set&property=Video&value='+(v?'recordon':'recordoff'),
+    lock:'/cgi-bin/Config.cgi?action=set&property=Video&value=lock',
+    media:'/cgi-bin/Config.cgi?action=get&property=Camera.Menu.CardInfo.*',
+    attr:'/cgi-bin/Config.cgi?action=get&property=Camera.Preview.MJPEG.status.*',
+    cam: c => '/cgi-bin/Config.cgi?action=set&property=Camera.Preview.Source.1.Camid&value='+c
+  },
   viidure: {
     ip:'192.168.60.1', stream:'rtsp://192.168.60.1:554',
     info:'/app/getproductinfo', list:'/app/getfilelist?folder=loop&start=0&end=49',
@@ -63,9 +73,12 @@ const S = {
   units: 'both', keepAwake:true, onDeviceAI:true,
   model:null, aiReady:false, sd:null, peakPack:null,
   health:{front:'unknown',rear:'unknown',cabin:'unknown',side:'unknown'},
-  clips:[], filter:'all'
+  clips:[], filter:'all',
+  family:'auto',
+  chanEnabled:{front:true, rear:false, cabin:true, side:true},
+  camProps:{}, downloadForm:null, rtspByPath:{}, clockSkew:null
 };
-let P = PRESETS.viidure;
+let P = PRESETS.gd340;
 let TRIP = {id:Date.now()};
 let wakeLock = null;
 
@@ -80,12 +93,16 @@ function loadSettings(){
     if(o.stream) $('stream').value=o.stream;
     if(o.ssid) $('ssid').value=o.ssid;
     if(o.preset) $('preset').value=o.preset;
+    if(o.chanEnabled && typeof o.chanEnabled==='object'){
+      S.chanEnabled=Object.assign({front:true,rear:false,cabin:true,side:true}, o.chanEnabled);
+    }
   }catch(e){}
 }
 function saveSettings(){
   try{localStorage.setItem('hwe-settings', JSON.stringify({
     units:S.units, keepAwake:S.keepAwake, onDeviceAI:S.onDeviceAI,
-    ip:$('ip').value, stream:$('stream').value, ssid:$('ssid').value, preset:$('preset').value
+    ip:$('ip').value, stream:$('stream').value, ssid:$('ssid').value, preset:$('preset').value,
+    chanEnabled:S.chanEnabled
   }))}catch(e){}
 }
 
@@ -187,6 +204,7 @@ async function camBlob(url){
 
 let LAN = {ip:'', gateway:'', ssid:'', netmask:'', prefix:null, bound:false, error:''};
 let LAST_TEST = '';
+let LAST_GD340=null;
 let LAST_RTSP_HITS = [];
 
 const KNOWN_CAM_IPS = ['192.168.60.1','192.168.169.1','192.168.1.254','192.168.1.1','192.168.0.1','192.168.42.1','10.0.0.1','192.168.100.1'];
@@ -271,7 +289,7 @@ function buildRtspPaths(){
    '/cam/realmonitor?channel=1&subtype=0','/cam/realmonitor?channel=1&subtype=1',
    '/tcp/av0_0','/udp/av0_0','/tcp/av0_1','/udp/av0_1',
    '/Streaming/Channels/101','/Streaming/Channels/102','/Streaming/Channels/201',
-   '/liveRTSP/av4','/cam1/h264'].forEach(add);
+   '/liveRTSP/av1','/liveRTSP/av2','/liveRTSP/av3','/liveRTSP/av4','/liveRTSP/av5','/liveRTSP/v1','/liveRTSP/v2','/liveRTSP/v3','/liveRTSP/v4','/cam1/h264'].forEach(add);
   for(let i=0;i<=3;i++){
     add('/'+i); add('/live/ch'+i); add('/live/ch0'+i); add('/live/ch'+i+'_0');
     add('/live/ch0'+i+'_0'); add('/stream'+i); add('/ch'+i); add('/av'+i+'_0');
@@ -440,7 +458,7 @@ function classifyRow(row){
   if(row.method==='DESCRIBE' && row.hasSdp && String(row.status)==='200') return 'rtsp';
   if(row.method==='TCP' || row.method==='UDP' || row.method==='OPTIONS' && /rtsp:/i.test(row.url||'')) return null;
   const u=row.url||'', b=row.body||'';
-  if(/cgi-bin\/Config\.cgi/i.test(u) || /cammenu\.xml/i.test(u)) return 'sstar';
+  if(/cgi-bin\/Config\.cgi/i.test(u) || /cammenu\.xml/i.test(u) || (window.GD340 && GD340.looksLike(b))) return 'gd340';
   if(/\/goform\//i.test(u)) return 'goahead';
   if(/\/app\/(getproductinfo|getdeviceattr)/i.test(u)) return 'viidure';
   if(/custom=1&cmd=/i.test(u)) return 'novatek';
@@ -453,7 +471,8 @@ function classifyRow(row){
 }
 
 function familyScore(fam){
-  if(fam==='rtsp'||fam==='sstar'||fam==='goahead'||fam==='viidure'||fam==='hisnet'||fam==='novatek') return 10;
+  if(fam==='gd340'||fam==='sstar') return 16;
+  if(fam==='rtsp'||fam==='goahead'||fam==='viidure'||fam==='hisnet'||fam==='novatek') return 10;
   if(fam==='generic'||fam==='files'||fam==='auth') return 4;
   return 1;
 }
@@ -560,6 +579,7 @@ function pickMatch(rows){
     const fam=classifyRow(row);
     if(!fam) return;
     let score=familyScore(fam);
+    if(fam==='gd340' && /Camera\.Menu\./.test(row.body||'')) score+=8;
     if(row.method==='DESCRIBE' && row.hasSdp) score+=8;
     if(row.status===200||row.status==='200') score+=2;
     if(score>bestScore){ bestScore=score; best={row, family:fam}; }
@@ -570,15 +590,22 @@ function pickMatch(rows){
 function applyDiscovery(match){
   const ip=match.row.ip || primaryHost();
   let fam=match.family;
-  if(fam==='rtsp' || fam==='sstar' || fam==='goahead' || fam==='files' || fam==='auth') fam='viidure';
-  if(!PRESETS[fam]) fam='viidure';
+  if(fam==='sstar' || fam==='gd340') fam='gd340';
+  else if(window.GD340 && LAST_GD340 && LAST_GD340.getAll && LAST_GD340.getAll.ok) fam='gd340';
+  else if(fam==='rtsp' || fam==='goahead' || fam==='files' || fam==='auth') fam='gd340';
+  if(!PRESETS[fam]) fam='gd340';
   P={...PRESETS[fam], ip};
+  S.family=fam;
   $('ip').value=ip;
-  if(match.row.method==='DESCRIBE' && match.row.url){
-    $('stream').value=match.row.url;
-  }else if(!$('stream').value.trim() || /\d+\.\d+\.\d+\.\d+/.test($('stream').value)){
+  if($('preset') && PRESETS[fam]){
+    try{ $('preset').value=fam; }catch(e){}
+  }
+  const av4=(LAST_RTSP_HITS||[]).find(r=>/liveRTSP\/av4/i.test(r.url||''));
+  if(av4 && av4.url) $('stream').value=av4.url;
+  else if(match.row.method==='DESCRIBE' && match.row.url) $('stream').value=match.row.url;
+  else {
     const streamDefault=(PRESETS[fam].stream||'').replace(/\d+\.\d+\.\d+\.\d+/, ip);
-    $('stream').value=streamDefault || ('rtsp://'+ip+':554');
+    $('stream').value=streamDefault || ('rtsp://'+ip+':554/liveRTSP/av4');
   }
   return P;
 }
@@ -591,6 +618,44 @@ function describeSummary(row){
   return bits.join('  ·  ') || 'SDP';
 }
 
+
+function formatGd340Section(rows){
+  const lines=['GD340 PROTOCOL (AIT / Config.cgi)'];
+  const g=LAST_GD340;
+  if(!g){
+    lines.push('  (not run this test)');
+    return lines;
+  }
+  lines.push('  property=* keys: '+((g.getAll&&g.getAll.keys)||Object.keys(g.props||{}).length));
+  const keys=Object.keys(g.props||{}).sort();
+  keys.forEach(k=>lines.push('  '+k+'='+(g.props[k]??'')));
+  if(g.card){
+    const c=g.card;
+    lines.push('  storage: '+(c.source||'unknown')+'  total='+(c.rawTotal||c.total||'?')+'  free='+(c.rawFree||c.free||'?')+'  SD0='+(c.sd0||''));
+  }
+  lines.push('  folders:');
+  Object.keys(g.folderCounts||{}).forEach(f=>{
+    const d=g.folderCounts[f];
+    lines.push('    '+f+': '+(d.ok?'ok':'no')+'  amount='+(d.amount??'?')+(d.sample&&d.sample.length?'  e.g. '+d.sample.join('; '):'')+(d.error?('  '+d.error):''));
+  });
+  if(g.download){
+    lines.push('  download URL form: '+(g.download.ok?g.download.url:'none worked'));
+    (g.download.results||[]).forEach(r=>lines.push('    '+(r.ok?'HIT':'miss')+'  '+(r.status||0)+'  '+r.url+(r.error?('  '+r.error):'')));
+  }
+  const describes=(rows||[]).filter(r=>r.method==='DESCRIBE');
+  const wanted=['/liveRTSP/av1','/liveRTSP/av2','/liveRTSP/av3','/liveRTSP/av4','/liveRTSP/av5','/liveRTSP/v1','/liveRTSP/v2','/liveRTSP/v3','/liveRTSP/v4'];
+  lines.push('  RTSP paths (DESCRIBE 200 + SDP = hit):');
+  wanted.forEach(path=>{
+    const r=describes.find(x=>(x.url||'').includes(path));
+    if(!r){ lines.push('    '+path+'  (not probed or no reply)'); return; }
+    const hit=r.ok && r.hasSdp;
+    lines.push('    '+(hit?'HIT':'miss')+'  '+(r.status||0)+'  '+(r.url||path)+'  '+(hit?describeSummary(r):(r.error||'')));
+  });
+  lines.push('  command outcomes: not run in this passive test (use Rec / Photo / Lock / channel buttons)');
+  if(g.notes&&g.notes.length) g.notes.forEach(n=>lines.push('  note: '+n));
+  return lines;
+}
+
 function formatReport(meta, rows){
   const now=new Date().toLocaleString('en-US',{timeZone:'America/Detroit', weekday:'short', month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit', second:'2-digit'});
   const lines=[];
@@ -600,7 +665,7 @@ function formatReport(meta, rows){
   const servers=rows.filter(r=>r.headerText && /server:/i.test(r.headerText));
   const udpHits=rows.filter(r=>r.method==='UDP' && r.ok);
 
-  lines.push('HWƐ Sentinel v2.0.3 camera test');
+  lines.push('HWƐ Sentinel v2.1.0 camera test');
   lines.push('Time (America/Detroit): '+now);
   lines.push('Phone IP: '+(LAN.ip||'(unknown)'));
   lines.push('Gateway: '+(LAN.gateway||'(unknown)'));
@@ -648,6 +713,9 @@ function formatReport(meta, rows){
   if(udpHits.length){ udpHits.forEach(r=>lines.push('  '+r.url+'  '+(r.note||'')+'  '+(r.body||''))); }
   else lines.push('  (none)');
   lines.push('');
+
+  const gsec=formatGd340Section(rows);
+  if(gsec.length){ lines.push.apply(lines, gsec); lines.push(''); }
 
   const pick=pickMatch(rows);
   lines.push('BEST GUESS: '+(pick?(pick.family+' at '+(pick.row.ip||meta.host)+' via '+pick.row.method+' '+pick.row.url):'none yet — DESCRIBE may still name the stream path; HTTP 404 with a Server header is also useful.'));
@@ -706,18 +774,35 @@ async function probe(){
 
 async function runCameraTest(){
   $('bTest').disabled=true;
-  showDiag('Running camera test v2.0.3… RTSP DESCRIBE, GoAhead CGI, port sweep and UDP hello. About 15–25 seconds.');
+  LAST_GD340=null;
+  showDiag('Running camera test v2.1.0… RTSP DESCRIBE (including /liveRTSP/av1–av5), Config.cgi, port sweep. This can take about 30 seconds. Recording is not started or stopped.');
   if($('streamHits')){ $('streamHits').hidden=true; $('streamHits').innerHTML=''; }
   clog('Camera test started');
   try{
     const {hosts, host, rows}=await runAllProbes();
+    LAST_RTSP_HITS=rows.filter(r=>r.method==='DESCRIBE' && r.ok && r.hasSdp);
+    const cfgHit=rows.some(r=>/Config\.cgi/i.test(r.url||'') && r.status===200);
+    if(window.GD340 && (cfgHit || true)){
+      showDiag('Reading GD340 Config.cgi settings, folders and download URLs…');
+      try{
+        LAST_GD340=await GD340.passiveAudit(host);
+        if(LAST_GD340 && LAST_GD340.download && LAST_GD340.download.ok) S.downloadForm=LAST_GD340.download.url;
+        if(LAST_GD340 && LAST_GD340.props) S.camProps=LAST_GD340.props;
+      }catch(err){
+        LAST_GD340={notes:['passive audit failed: '+(err.message||err)], props:{}, folderCounts:{}};
+      }
+    }
     const report=formatReport({hosts,host}, rows);
     showDiag(report);
     renderStreamHits(rows);
     const match=pickMatch(rows);
     if(match){
+      applyDiscovery(match);
       clog('Test hit: '+match.family+' at '+(match.row.ip||host),'ok');
-      toast(match.family==='rtsp'?'Found an RTSP stream':'Camera answered ('+match.family+')');
+      toast(match.family==='gd340'||match.family==='sstar'?'GD340 Config.cgi answered':'Camera answered ('+match.family+')');
+    }else if(LAST_GD340 && LAST_GD340.getAll && LAST_GD340.getAll.ok){
+      clog('Config.cgi answered at '+host,'ok');
+      toast('GD340 protocol found');
     }else{
       clog('Camera test finished — no DESCRIBE/HTTP hit yet','bad');
       toast('No stream path confirmed yet. Copy the report if you want to send it.');
@@ -841,9 +926,16 @@ async function connect(){
     $('brandSub').textContent='Linked · '+res.ip;
     clog('Camera answered','ok'); toast('Dashcam linked');
     saveSettings();
-    await refreshHealth(res.info);
-    await loadClips();
+    if(S.family==='gd340' || (window.GD340 && (res.family==='gd340'||res.family==='sstar'))){
+      S.family='gd340';
+      await refreshGd340();
+    }else{
+      await refreshHealth(res.info);
+      await loadClips();
+    }
     attachLive();
+    renderChanToggles();
+    renderQuadLayout();
   }catch(err){
     S.connected=false;
     $('dot').classList.remove('on');
@@ -876,9 +968,9 @@ function attachLive(){
     $('quadNote').textContent='HTTP live view';
   }else{
     // RTSP cannot play in the WebView <img>/<video>
-    $('quadNote').textContent='RTSP — snapshots in-app, VLC for full video';
+    $('quadNote').textContent='RTSP — tap Play live in this app';
     startSnapLoop();
-    clog('RTSP detected. In-app view uses snapshots; use VLC for the full stream.');
+    clog('RTSP ready. Use Play live in this app (ExoPlayer) or VLC as a backup.');
   }
 }
 let snapTimer=null;
@@ -928,6 +1020,142 @@ function renderChanHealth(){
   $('qHealth').innerHTML=`<span>Front ${label(map.front)} · Rear ${label(map.rear)}</span><span>Cabin ${label(map.cabin)} · Side ${label(map.side)}</span>`;
 }
 
+
+function enabledChans(){ return CHANS.filter(c=>S.chanEnabled[c]!==false); }
+
+function renderChanToggles(){
+  const box=$('chanToggles');
+  if(!box) return;
+  box.innerHTML=CHANS.map(c=>{
+    const on=S.chanEnabled[c]!==false;
+    return `<div class="item"><div class="txt"><b>${c[0].toUpperCase()+c.slice(1)}</b><span class="note">${c==='rear'?'Unplugged on this car unless you turn it back on':c==='side'?'Moved from the rear cable':'Shown in Quad when on'}</span></div><button class="toggle${on?' on':''}" data-ch="${c}" aria-pressed="${on}"><i></i></button></div>`;
+  }).join('');
+}
+
+function renderQuadLayout(){
+  const on=enabledChans();
+  const grid=document.querySelector('#v-quad .grid3');
+  if(grid){
+    grid.classList.remove('n1','n2','n3','n4');
+    grid.classList.add('n'+Math.max(1,on.length));
+  }
+  $$('#v-quad .ch').forEach(btn=>{
+    const c=btn.dataset.ch;
+    btn.hidden = S.chanEnabled[c]===false;
+  });
+  const heroTag=document.querySelector('#qHero .tag');
+  if(heroTag && S.chanEnabled[S.cam]===false){
+    const first=on[0]||'front';
+    S.cam=first;
+  }
+}
+
+async function openNativePlayer(url, title){
+  if(!url){ toast('Set a stream URL first'); return; }
+  if(NATIVE && CAP.RtspPlayer && CAP.RtspPlayer.openPlayer){
+    try{
+      await CAP.RtspPlayer.openPlayer({url, title: title||'Hwɛ live'});
+      clog('Opened in-app player: '+url,'ok');
+      return;
+    }catch(e){ clog('In-app player failed: '+(e.message||e),'bad'); }
+  }
+  openVlc(url);
+}
+
+function openVlc(url){
+  url=url||($('stream').value||'').trim();
+  if(!url){ toast('Set a stream URL first'); return; }
+  if(NATIVE){ location.href=url; clog('Opening '+url+' in an external player'); }
+  else { toast('VLC hand-off works in the installed app'); clog('VLC hand-off needs the Android app'); }
+}
+
+async function refreshGd340(){
+  if(!window.GD340) return;
+  const ip=($('ip').value||'').trim()||'192.168.1.1';
+  try{
+    const got=await GD340.getProps(ip, '*');
+    S.camProps=got.props||{};
+    try{ Object.assign(S.camProps, (await GD340.getProps(ip,'Camera.Menu.CardInfo.*')).props||{}); }catch(e){}
+    try{ Object.assign(S.camProps, (await GD340.getProps(ip,'Camera.Preview.MJPEG.status.*')).props||{}); }catch(e){}
+    const card=GD340.parseStorage(S.camProps);
+    if(card && (card.total!=null || card.free!=null)){
+      S.sd={totalGB:card.total, freeGB:card.free, usedGB:card.used, source:'CardInfo'};
+    }
+    renderStorage();
+    renderCamSettings();
+    renderTelnetWarn(true);
+    renderClockNote();
+    if($('gd340Card')) $('gd340Card').hidden=false;
+    const rec=S.camProps['Camera.Preview.MJPEG.status.record']||'';
+    if(/recording/i.test(rec)) { S.rec=true; $('bRec').innerHTML='Pause<br><small>Recording</small>'; }
+    else if(/standby/i.test(rec)) { S.rec=false; $('bRec').innerHTML='Resume<br><small>Recording</small>'; }
+    const kv=$('healthKv');
+    const fw=S.camProps['Camera.Menu.FWversion']||'GD340_S';
+    const res=S.camProps['Camera.Menu.VideoRes']||'';
+    const q=S.camProps['Camera.Menu.VideoQuality']||'';
+    const loop=S.camProps['Camera.Menu.LoopingVideo']||'';
+    kv.innerHTML=`
+      <dt style="color:var(--dim)">Protocol</dt><dd style="text-align:right">GD340 AIT / Config.cgi</dd>
+      <dt style="color:var(--dim)">Wi-Fi / IP</dt><dd style="text-align:right;font-family:Plex,monospace;font-size:12px">${esc(ip)}</dd>
+      <dt style="color:var(--dim)">Firmware</dt><dd style="text-align:right;font-family:Plex,monospace;font-size:12px">${esc(fw)}</dd>
+      <dt style="color:var(--dim)">Video</dt><dd style="text-align:right;font-family:Plex,monospace;font-size:12px">${esc(res+(q?' · '+q:''))}</dd>
+      <dt style="color:var(--dim)">Loop length</dt><dd style="text-align:right">${esc(loop||'—')}</dd>
+      <dt style="color:var(--dim)">Stream</dt><dd style="text-align:right;font-family:Plex,monospace;font-size:11px;word-break:break-all">${esc($('stream').value)}</dd>`;
+    if($('gd340Sum')) $('gd340Sum').textContent='Linked over Config.cgi at '+ip+' · '+(res||'settings read');
+    // storage fallback: sum of listed files
+    if(!(S.sd && (S.sd.totalGB!=null || S.sd.freeGB!=null))){
+      /* filled after loadClips */
+    }
+    const ok=S.connected?'ok':'unknown';
+    const h={};
+    CHANS.forEach(c=>h[c]=S.chanEnabled[c]===false?'down':ok);
+    S.health=h;
+    renderChanHealth();
+    await loadClips();
+  }catch(e){
+    clog('Could not refresh GD340 settings: '+(e.message||e),'bad');
+  }
+}
+
+function renderCamSettings(){
+  const box=$('camSettings');
+  if(!box || !window.GD340) return;
+  const props=S.camProps||{};
+  const rows=[];
+  Object.keys(GD340.SAFE_SET).forEach(k=>{
+    const short=k.replace('Camera.Menu.','');
+    const cur=props[k]||'';
+    const opts=GD340.SAFE_SET[k].slice();
+    if(cur && !opts.includes(cur)) opts.unshift(cur);
+    rows.push(`<div class="setrow"><b>${esc(short)}</b><select class="field" data-prop="${esc(k)}">${opts.map(o=>`<option${o===cur?' selected':''}>${esc(o)}</option>`).join('')}</select></div>`);
+  });
+  box.innerHTML=rows.join('')||'<p class="note">Settings appear once the camera answers.</p>';
+}
+
+function renderTelnetWarn(open23){
+  const el=$('telnetWarn');
+  if(!el) return;
+  if(open23){
+    el.classList.remove('hidden');
+    el.innerHTML='<div><strong>Security note:</strong> Telnet (port 23) is open on this camera and answered with a BusyBox login prompt. The app cannot close that port. Do not expose the dashcam Wi-Fi beyond your car, and do not type a camera password into untrusted apps.</div>';
+  }else el.classList.add('hidden');
+}
+
+function renderClockNote(){
+  const el=$('clockNote');
+  if(!el) return;
+  const camDate=(S.camProps['Camera.Preview.MJPEG.TimeStamp.year']?null:null);
+  el.textContent='The last camera test showed the clock about 3 hours behind this phone. Tap Sync camera clock to set it to the phone’s current time.';
+}
+
+function fmtBytes(n){
+  n=Number(n)||0;
+  if(n>=1073741824) return (n/1073741824).toFixed(2)+' GB';
+  if(n>=1048576) return (n/1048576).toFixed(1)+' MB';
+  if(n>=1024) return (n/1024).toFixed(0)+' KB';
+  return n+' B';
+}
+
 /* ---------- vault ---------- */
 function renderDemoClips(){
   S.clips=CHANS.map((c,i)=>({type:i===0?'loop':i===1?'event':'photo', name:c.toUpperCase()+' demo still', src:DEMO_IMGS[c], demo:true, chan:c}));
@@ -936,10 +1164,42 @@ function renderDemoClips(){
 }
 function renderClips(){
   const list=S.clips.filter(c=>S.filter==='all'||c.type===S.filter);
-  $('clips').innerHTML=list.length?list.map((c,i)=>`<button class="vclip" data-i="${S.clips.indexOf(c)}">${c.src?`<img src="${esc(c.src)}" alt="">`:''}<span>${esc((c.type||'').toUpperCase())} · ${esc(c.name||'')}</span></button>`).join(''):'<p class="note">Nothing here yet.</p>';
+  $('clips').innerHTML=list.length?list.map((c,i)=>{
+    const idx=S.clips.indexOf(c);
+    const ch=(c.channel||'').toUpperCase();
+    const meta=[c.folder||(c.type||'').toUpperCase(), ch, c.time, c.size?fmtBytes(c.size):''].filter(Boolean).join(' · ');
+    const acts=c.demo?'':`<div class="acts"><button data-play="${idx}">Play</button><button data-save="${idx}">Save</button><button data-vlc="${idx}">VLC</button></div>`;
+    return `<div class="vclip" data-i="${idx}">${c.src?`<img src="${esc(c.src)}" alt="">`:''}<span>${esc(c.name||'')}</span><span class="meta">${esc(meta)}</span>${acts}</div>`;
+  }).join(''):'<p class="note">Nothing here yet.</p>';
 }
 async function loadClips(){
   if(!S.connected){renderDemoClips(); return}
+  if(window.GD340 && (S.family==='gd340' || $('preset').value==='gd340' || S.camProps && Object.keys(S.camProps).length)){
+    const ip=($('ip').value||'').trim()||'192.168.1.1';
+    try{
+      const listed=await GD340.listAll(ip, 30);
+      S.clips=listed.files.map(f=>({
+        type:f.type, name:f.name, path:f.path, url:f.url, src:'', demo:false,
+        folder:f.folder, channel:f.channel, size:f.size, time:f.time, format:f.format
+      }));
+      const parts=Object.keys(listed.counts||{}).filter(k=>listed.counts[k]).map(k=>k+' '+listed.counts[k]);
+      let note=S.clips.length+' files on the dashcam';
+      if(parts.length) note+=' ('+parts.join(', ')+')';
+      if(!(S.sd && (S.sd.totalGB!=null || S.sd.freeGB!=null))){
+        const sum=S.clips.reduce((a,c)=>a+(c.size||0),0);
+        note+='. SD totals were not in the settings, so this is the sum of listed files: '+fmtBytes(sum)+' (not free space).';
+        $('sdTxt').textContent='Listed '+fmtBytes(sum)+' (file sum)';
+        $('sdNote').textContent='The camera did not return CardInfo totals, so this is the sum of listed file sizes, not remaining space.';
+      }
+      $('vaultNote').textContent=note+' Tap Play, Save or VLC.';
+      renderClips();
+      clog('Loaded '+S.clips.length+' GD340 files','ok');
+    }catch(e){
+      clog('Could not read GD340 file list: '+(e.message||e),'bad');
+      $('vaultNote').textContent='Could not read the camera file list.';
+    }
+    return;
+  }
   try{
     const txt=await cam(P.list); let names=[];
     try{
@@ -975,23 +1235,40 @@ async function loadClips(){
 }
 
 async function openClip(c){
-  const player=$('player'), vid=$('playerVid'), img=$('playerImg');
-  player.classList.add('show');
-  vid.classList.add('hidden'); img.classList.add('hidden');
-  if(c.demo || (c.src && !c.path)){
-    if(/\.(mp4|mov|ts|avi)$/i.test(c.name)){ vid.src=c.src; vid.classList.remove('hidden'); }
+  if(!c) return;
+  if(c.demo || (c.src && !c.path && !c.url)){
+    const player=$('player'), vid=$('playerVid'), img=$('playerImg');
+    player.classList.add('show');
+    vid.classList.add('hidden'); img.classList.add('hidden');
+    if(/\.(mp4|mov|ts|avi)$/i.test(c.name||'')){ vid.src=c.src; vid.classList.remove('hidden'); }
     else { img.src=c.src; img.classList.remove('hidden'); }
     return;
   }
-  toast('Loading from camera…');
-  try{
-    const b=await camBlob(c.path);
-    const u=URL.createObjectURL(b);
-    if(/^image\//.test(b.type) || /\.jpe?g$/i.test(c.name)){ img.src=u; img.classList.remove('hidden'); }
-    else { vid.src=u; vid.classList.remove('hidden'); vid.play().catch(()=>{}); }
-  }catch(e){
-    toast('Could not fetch that file');
-    clog('File fetch failed: '+(e.message||e),'bad');
+  const ip=($('ip').value||'').trim()||'192.168.1.1';
+  const url=c.url || (window.GD340 ? GD340.downloadUrl(ip, c.path) : (c.path||''));
+  if(/\.jpe?g$/i.test(c.name||'') || c.type==='photo'){
+    const player=$('player'), vid=$('playerVid'), img=$('playerImg');
+    player.classList.add('show');
+    vid.classList.add('hidden'); img.classList.remove('hidden');
+    img.src=url;
+    return;
+  }
+  toast('Opening clip…');
+  await openNativePlayer(url, c.name||'Clip');
+}
+
+async function saveClip(c){
+  if(!c) return;
+  const ip=($('ip').value||'').trim()||'192.168.1.1';
+  const url=c.url || (window.GD340 ? GD340.downloadUrl(ip, c.path) : c.path);
+  if(NATIVE && CAP.RtspPlayer && CAP.RtspPlayer.download){
+    try{
+      await CAP.RtspPlayer.download({url, filename:c.name||'clip.ts'});
+      toast('Saving to Downloads/HweSentinel');
+      clog('Download started: '+(c.name||url),'ok');
+    }catch(e){ toast('Save failed'); clog('Download failed: '+(e.message||e),'bad'); }
+  }else{
+    openVlc(url);
   }
 }
 
@@ -1004,6 +1281,14 @@ async function send(path, label){
 function doRec(on){
   S.rec=on;
   $('bRec').innerHTML=on?'Pause<br><small>Recording</small>':'Resume<br><small>Recording</small>';
+  if(S.connected && window.GD340 && S.family==='gd340'){
+    const ip=($('ip').value||'').trim()||'192.168.1.1';
+    GD340.record(ip, on).then(r=>{
+      clog('Record '+(on?'on':'off')+': '+(r.ok?'ok':'no answer')+' '+(r.results||[]).map(x=>x.property+'='+x.value+' '+(x.ok?'OK':(x.body||''))).join(' | '), r.ok?'ok':'bad');
+      toast(r.ok?(on?'Recording':'Recording paused'):'Record command was not accepted — see the log');
+    }).catch(e=>clog('Record failed: '+(e.message||e),'bad'));
+    return;
+  }
   send(P.rec(on?1:0), on?'Recording':'Recording paused');
 }
 function doSnap(){
@@ -1011,6 +1296,15 @@ function doSnap(){
   S.clips.unshift({type:'photo', name:new Date().toISOString().slice(0,19).replace('T',' '), src, thumb:src, demo:!S.connected});
   renderClips();
   mapEvent('Photo','photo');
+  if(S.connected && window.GD340 && S.family==='gd340'){
+    const ip=($('ip').value||'').trim()||'192.168.1.1';
+    GD340.snapshot(ip).then(r=>{
+      clog('Snapshot: '+(r.ok?'ok ':'fail ')+(r.body||''), r.ok?'ok':'bad');
+      toast(r.ok?'Photo capture sent':'Photo command was not accepted — see the log');
+      if(r.ok) setTimeout(()=>loadClips(), 1500);
+    }).catch(e=>clog('Snapshot failed: '+(e.message||e),'bad'));
+    return;
+  }
   send(P.snap,'Photo captured');
   toast('Photo captured');
 }
@@ -1019,27 +1313,50 @@ function doLock(){
   S.clips.unshift({type:'event', name:new Date().toISOString().slice(0,19).replace('T',' '), src, thumb:src, demo:!S.connected, locked:true});
   renderClips();
   mapEvent('Locked clip','event');
+  if(S.connected && window.GD340 && S.family==='gd340'){
+    const ip=($('ip').value||'').trim()||'192.168.1.1';
+    GD340.lockClip(ip).then(r=>{
+      clog('Lock/emr tries: '+(r.results||[]).map(x=>x.property+'='+x.value+' '+(x.ok?'OK':(x.body||x.status))).join(' | '), r.ok?'ok':'bad');
+      toast(r.ok?'Lock command accepted':'No lock command was accepted — see the log');
+    }).catch(e=>clog('Lock failed: '+(e.message||e),'bad'));
+    return;
+  }
   send(P.lock,'Clip locked and protected');
   toast('Clip locked');
 }
 async function doCam(name){
-  const order=CHANS;
-  if(!name) name=order[(order.indexOf(S.cam)+1)%order.length];
+  const order=enabledChans();
+  if(!name) name=order[(order.indexOf(S.cam)+1+order.length)%order.length]||'front';
+  if(S.chanEnabled[name]===false){
+    toast(name[0].toUpperCase()+name.slice(1)+' is turned off in Settings');
+    return;
+  }
   S.cam=name;
-  $('camLbl').textContent=name[0].toUpperCase()+name.slice(1);
+  if($('camLbl')) $('camLbl').textContent=name[0].toUpperCase()+name.slice(1);
   if(!S.connected){ $('feed').src=DEMO_IMGS[name]||DEMO_IMGS.front; runAI(); }
-  else{
-    const idx=order.indexOf(name);
+  else if(window.GD340 && S.family==='gd340'){
+    const ip=($('ip').value||'').trim()||'192.168.1.1';
+    const map=(GD340.CHAN_DEFAULTS[name]||GD340.CHAN_DEFAULTS.front);
+    const url=GD340.streamFor(ip, name, map, S.rtspByPath);
+    if(url) $('stream').value=url;
+    clog('Switching to '+name+' (Camid / RTSP.av, then stream '+url+')');
+    try{
+      const r=await GD340.switchChannel(ip, name, map);
+      clog('Switch '+name+': '+(r.ok?r.method:'no command accepted')+' · '+(r.results||[]).map(x=>x.property+'='+x.value+' '+(x.ok?'OK':(x.body||x.status))).join(' | '), r.ok?'ok':'bad');
+      toast(r.ok?(name.toUpperCase()+' · '+r.method):(name.toUpperCase()+' — commands logged; opening the mapped stream'));
+    }catch(e){ clog('Switch failed: '+(e.message||e),'bad'); }
+    startSnapLoop();
+  }else{
+    const idx=CHANS.indexOf(name);
     const tries=[P.cam(idx), P.cam(name), '/app/setparamvalue?param=camera&value='+name];
     let ok=false;
-    for(const t of tries){
-      try{await cam(t); ok=true; clog('Camera switch '+t,'ok'); break}catch(e){}
+    for(const tr of tries){
+      try{await cam(tr); ok=true; clog('Camera switch '+tr,'ok'); break}catch(e){}
     }
     if(!ok) clog('No camera-switch command answered — showing local view','bad');
     startSnapLoop();
   }
   toast(name.toUpperCase()+' camera');
-  // quad hero
   focusQuad(name);
 }
 
@@ -1662,13 +1979,50 @@ function wire(){
   $('sug').onclick=e=>{const b=e.target.closest('button'); if(b) handleCommand(b.dataset.c)};
 
   $('filters').onclick=e=>{const b=e.target.closest('button'); if(!b)return; S.filter=b.dataset.f; $$('#filters button').forEach(x=>x.classList.toggle('on',x===b)); renderClips()};
-  $('clips').onclick=e=>{const b=e.target.closest('[data-i]'); if(b) openClip(S.clips[+b.dataset.i])};
+  $('clips').onclick=e=>{
+    const save=e.target.closest('[data-save]');
+    const vlc=e.target.closest('[data-vlc]');
+    const play=e.target.closest('[data-play]');
+    const box=e.target.closest('[data-i]');
+    if(save){ saveClip(S.clips[+save.dataset.save]); return; }
+    if(vlc){ const c=S.clips[+vlc.dataset.vlc]; openVlc(c&&(c.url||c.path)); return; }
+    if(play){ openClip(S.clips[+play.dataset.play]); return; }
+    if(box) openClip(S.clips[+box.dataset.i]);
+  };
   $('bClosePlayer').onclick=()=>{$('player').classList.remove('show'); $('playerVid').pause()};
-  $('bVlc').onclick=()=>{
-    const u=$('stream').value.trim();
-    if(!u){toast('Set a stream URL first'); return}
-    if(NATIVE){ location.href=u; clog('Opening '+u+' in an external player'); }
-    else { toast('VLC hand-off works in the installed app'); clog('VLC hand-off needs the Android app'); }
+  $('bVlc').onclick=()=>openVlc();
+  if($('bLive')) $('bLive').onclick=()=>openNativePlayer(($('stream').value||'').trim(), (S.cam||'front').toUpperCase()+' live');
+  if($('bLiveDrive')) $('bLiveDrive').onclick=()=>openNativePlayer(($('stream').value||'').trim(), (S.cam||'front').toUpperCase()+' live');
+  if($('bClock')) $('bClock').onclick=async()=>{
+    if(!window.GD340){ toast('GD340 driver missing'); return; }
+    const ip=($('ip').value||'').trim()||'192.168.1.1';
+    try{
+      const r=await GD340.syncClock(ip);
+      clog('Clock sync TimeSettings='+GD340.timeSettingsValue()+' → '+(r.ok?'OK':(r.body||r.status)), r.ok?'ok':'bad');
+      toast(r.ok?'Camera clock set to this phone':'Clock sync was not accepted — see the log');
+    }catch(e){ toast('Clock sync failed'); clog('Clock sync failed: '+(e.message||e),'bad'); }
+  };
+  if($('bRefreshCam')) $('bRefreshCam').onclick=()=>refreshGd340();
+  if($('camSettings')) $('camSettings').onchange=async e=>{
+    const sel=e.target.closest('select[data-prop]');
+    if(!sel || !window.GD340) return;
+    const ip=($('ip').value||'').trim()||'192.168.1.1';
+    try{
+      const r=await GD340.setProp(ip, sel.dataset.prop, sel.value);
+      clog('Set '+sel.dataset.prop+'='+sel.value+' → '+(r.ok?'OK':(r.body||r.status)), r.ok?'ok':'bad');
+      toast(r.ok?('Updated '+sel.dataset.prop.replace('Camera.Menu.','')):'Setting was not accepted — see the log');
+      if(r.ok) await refreshGd340();
+    }catch(err){ clog('Set failed: '+(err.message||err),'bad'); }
+  };
+  if($('chanToggles')) $('chanToggles').onclick=e=>{
+    const b=e.target.closest('button[data-ch]');
+    if(!b) return;
+    const c=b.dataset.ch;
+    S.chanEnabled[c]=S.chanEnabled[c]===false;
+    saveSettings();
+    renderChanToggles();
+    renderQuadLayout();
+    renderChanHealth();
   };
 
   $$('#v-quad .ch').forEach(ch=>ch.onclick=()=>doCam(ch.dataset.ch));
@@ -1693,7 +2047,9 @@ function wire(){
   DB.count('tiles').then(n=>{M.tiles=n; showOff()}).catch(()=>{$('offStat').textContent='Offline map storage will work in the installed app.'});
   loadModel();
   tickHUD();
-  clog('HWƐ Sentinel v2.0.3 ready. Join your dashcam Wi-Fi, then tap Connect — or stay in demo mode.');
+  renderChanToggles();
+  renderQuadLayout();
+  clog('HWƐ Sentinel v2.1.0 ready. Join GD340_314e, stay connected, then tap Connect — or stay in demo mode.');
   if(!NATIVE) clog('This is the web preview. GPS, voice, share and the camera link are fullest in the installed app.');
 
   // seed a single clearly labeled sample trip only if history is empty, so Insights isn't blank

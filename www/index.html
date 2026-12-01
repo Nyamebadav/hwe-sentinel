@@ -78,6 +78,7 @@
         <button class="btn red" id="bLock">Lock<br><small>SOS</small></button>
         <button class="btn" id="bCam">Cam<br><small id="camLbl">Front</small></button>
       </div>
+      <button class="btn gold" id="bLiveDrive" style="width:100%;margin:8px 0 4px">Play live in this app</button>
       <div class="wake" id="bWake"><span class="mic"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="3.2" y="1" width="3.6" height="5" rx="1.8" fill="#d4af37"/><path d="M2 5.2a3 3 0 006 0" stroke="#d4af37" fill="none" stroke-width="1"/></svg></span><span id="wakeLbl">Say “Hwɛ”</span></div>
       <div class="alert hidden" id="alert"><span style="font-size:16px;line-height:1">⚠</span><div id="alertTxt"></div></div>
     </section>
@@ -98,7 +99,8 @@
         </div>
         <div class="card">
           <div class="row space" style="font-size:12px" id="qHealth"><span>Channel health updates when linked</span></div>
-          <p class="note" style="margin-top:6px">Tap a channel to bring it forward. If the camera only offers one live stream, the others show snapshots. RTSP can also open in VLC.</p>
+          <p class="note" style="margin-top:6px">Tap a channel to bring it forward. Play live uses the in-app player (ExoPlayer, TCP first). VLC remains a backup. Disabled channels are hidden — turn them on in Settings if you plug Rear back in.</p>
+          <button class="btn gold" id="bLive" style="width:100%;margin-top:8px">Play live in this app</button>
           <button class="btn" id="bVlc" style="width:100%;margin-top:8px">Open live stream in VLC</button>
         </div>
       </div>
@@ -192,6 +194,7 @@
         <label class="lbl" for="preset">Camera family</label>
         <select id="preset" class="field">
           <option value="auto">Auto-detect (scan this Wi-Fi)</option>
+          <option value="gd340">GD340 AIT / Config.cgi (this camera)</option>
           <option value="viidure">Viidure / Yantop (/app)</option>
           <option value="hisnet">HiSilicon hisnet (/cgi-bin/hisnet)</option>
           <option value="novatek">Novatek (?custom=1&amp;cmd=)</option>
@@ -200,10 +203,10 @@
           <option value="custom">Custom IP only</option>
         </select>
         <label class="lbl" for="ip">Camera IP</label>
-        <input id="ip" class="field" value="192.168.60.1" inputmode="decimal" autocomplete="off" placeholder="e.g. 192.168.60.1">
+        <input id="ip" class="field" value="192.168.1.1" inputmode="decimal" autocomplete="off" placeholder="e.g. 192.168.1.1">
         <p class="note" id="lanLine" style="margin:0 0 6px">Join the camera Wi-Fi to detect the gateway, or type the IP above.</p>
         <label class="lbl" for="stream">Live stream URL</label>
-        <input id="stream" class="field" value="rtsp://192.168.60.1:554" autocomplete="off">
+        <input id="stream" class="field" value="rtsp://192.168.1.1:554/liveRTSP/av4" autocomplete="off">
         <label class="lbl" for="ssid">Camera Wi-Fi name (optional)</label>
         <input id="ssid" class="field" placeholder="e.g. GD340_9F2A" autocomplete="off">
         <div class="row" style="gap:8px;margin-top:4px">
@@ -211,12 +214,12 @@
           <button class="btn" id="bPair" style="flex:1">One-tap pair</button>
         </div>
         <button class="btn" id="bDemo" style="width:100%;margin-top:8px">Use demo mode</button>
-        <p class="note" style="margin-top:8px">Join the camera Wi-Fi, choose Stay connected when Android says there is no internet, then tap Connect. On a GD340_S the camera is often at the Wi-Fi gateway (yours looked like 192.168.60.1).</p>
+        <p class="note" style="margin-top:8px">Join the camera Wi-Fi (GD340_314e), choose Stay connected when Android says there is no internet, then tap Connect. Your GD340 is at 192.168.1.1 and speaks AIT Config.cgi.</p>
       </div>
 
       <div class="card" style="margin-bottom:10px">
         <b>Camera test</b>
-        <p class="note" style="margin:4px 0 8px">v2.0.3 asks the RTSP server for a real stream path (DESCRIBE + SDP), sweeps camera ports, tries GoAhead / SStar CGI, and probes newer Viidure/Xiaozhen dialects (GPSOCKET :8080/:8081, UDP 7080 / 3703). Copy the report when it finishes.</p>
+        <p class="note" style="margin:4px 0 8px">v2.1.0 also reads the GD340 protocol (Config.cgi settings, folder counts, download URL form, and RTSP paths av1–av5 / v1–v4). It does not start, stop, or switch recording unless you press those buttons yourself. Copy the report when it finishes.</p>
         <div class="row" style="gap:8px">
           <button class="btn gold" id="bTest" style="flex:1">Run camera test</button>
           <button class="btn" id="bCopyTest" style="flex:1">Copy report</button>
@@ -225,6 +228,17 @@
         <pre class="diag" id="diagOut">Not run yet. Stay on the camera Wi-Fi, then tap Run camera test.</pre>
       </div>
 
+      <div class="card" style="margin-bottom:10px" id="gd340Card" hidden>
+        <b>GD340 camera</b>
+        <p class="note" id="gd340Sum" style="margin:4px 0 8px">Not read yet.</p>
+        <div id="camSettings"></div>
+        <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+          <button class="btn gold" id="bClock" style="flex:1">Sync camera clock</button>
+          <button class="btn" id="bRefreshCam" style="flex:1">Refresh settings</button>
+        </div>
+        <p class="note" id="clockNote" style="margin-top:6px"></p>
+      </div>
+      <div class="alert hidden" id="telnetWarn" style="margin-bottom:10px"></div>
       <div class="card" style="margin-bottom:10px">
         <div class="row space"><span style="font-weight:600">SD card</span><span class="note" id="sdTxt" style="font-family:Plex,monospace">Unknown until linked</span></div>
         <div class="gauge-sd"><i id="sdBar"></i></div>
@@ -240,7 +254,7 @@
         <b>Footage vault</b>
         <div class="filters" id="filters">
           <button class="on" data-f="all">All</button>
-          <button data-f="loop">Loop</button>
+          <button data-f="loop">Normal</button>
           <button data-f="event">Events</button>
           <button data-f="photo">Photos</button>
         </div>
@@ -272,6 +286,11 @@
         </div>
       </div>
       <div class="card" style="margin-bottom:12px">
+        <b>Cameras in use</b>
+        <p class="note" style="margin:4px 0 8px">Turn off a channel you have not plugged in. Default for this car: Front, Cabin and Side on; Rear off.</p>
+        <div class="list" id="chanToggles"></div>
+      </div>
+      <div class="card" style="margin-bottom:12px">
         <b>Units</b>
         <p class="note" style="margin:4px 0 8px">Speed and distance can show miles, kilometres, or both.</p>
         <div class="units" id="units">
@@ -292,7 +311,7 @@
       </div>
       <div class="foot">
         <div class="co">HWƐ SENTINEL</div>
-        <div class="note" style="margin-top:2px">Medase Unitelle LLC  ·  v2.0.3  ·  sideload</div>
+        <div class="note" style="margin-top:2px">Medase Unitelle LLC  ·  v2.1.0  ·  sideload</div>
       </div>
     </section>
   </main>
@@ -316,6 +335,7 @@
 <script src="lib/leaflet/leaflet.js"></script>
 <script src="lib/tf.min.js"></script>
 <script src="lib/coco-ssd.min.js"></script>
+<script src="js/gd340.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
