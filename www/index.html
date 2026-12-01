@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HWƐ Sentinel Dashcam</title>
+<link rel="stylesheet" href="lib/leaflet/leaflet.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&family=Space+Mono:wght@400;700&family=Sora:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -76,10 +77,18 @@ input,select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(
 .ring{width:96px;height:96px;flex:none}
 .ins{margin:0;padding-left:18px}.ins li{margin:6px 0}
 .cmd{display:flex;gap:8px}.cmd input{flex:1}
-nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--navbg);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);background:var(--navbg);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{min-height:62px;background:none;border:0;color:var(--dim);font-size:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
 nav button.on{color:var(--gold)}
 nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
+.mapbox{position:relative;height:min(62vh,560px);border-radius:18px;overflow:hidden;border:1px solid var(--edge);box-shadow:0 20px 60px var(--shade)}
+#map{position:absolute;inset:0;background-color:var(--bg);background-image:repeating-linear-gradient(0deg,transparent 0 39px,var(--line) 39px 40px),repeating-linear-gradient(90deg,transparent 0 39px,var(--line) 39px 40px);font:13px Sora}
+:root[data-ui=dark] .leaflet-tile{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)}
+.leaflet-container .leaflet-control-attribution{background:var(--panel);color:var(--dim)}
+.maphud{position:absolute;z-index:500;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none;font:12px "Space Mono",monospace}
+.maphud span{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:5px 9px;color:var(--ink)}
+.ev{display:grid;grid-template-columns:12px minmax(0,1fr);column-gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.ev i{width:10px;height:10px;border-radius:50%;margin-top:6px;grid-row:span 2}
 @media(max-width:600px){.gauges,.acts{grid-template-columns:repeat(2,minmax(0,1fr))}.row{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.rec::before{animation:none}}
 </style>
@@ -143,6 +152,18 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
   <div class="card"><b>Incident log</b><div class="log" id="ilog"></div></div>
 </section>
 
+<section class="view" id="v-map">
+  <h2>Route map</h2>
+  <div class="mapbox"><div id="map" role="application" aria-label="Map of your route"></div>
+    <div class="maphud"><span id="mStats">0.0 mi</span><span id="mSrc">Sample route</span></div></div>
+  <div class="row" style="margin-top:12px">
+    <button class="btn gold" id="bFollow">Follow me</button>
+    <button class="btn" id="bClear">Clear trail</button>
+  </div>
+  <p class="note" id="mapNote">Cyan line is your route. Gold pins are photos, red pins are locked clips and impacts — tap one for its time.</p>
+  <div class="card"><b>Events on the map</b><div id="evList"></div></div>
+</section>
+
 <section class="view" id="v-link">
   <h2>Link your dashcam</h2>
   <div class="card">
@@ -182,9 +203,11 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
   <button class="on" data-v="drive"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>Drive</button>
   <button data-v="vault"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>Vault</button>
   <button data-v="ai"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z"/></svg>Co‑pilot</button>
+  <button data-v="map"><svg viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Map</button>
   <button data-v="link"><svg viewBox="0 0 24 24"><path d="M5 12a10 10 0 0114 0M8 15a5 5 0 018 0"/><circle cx="12" cy="18" r="1"/></svg>Link</button>
 </nav>
 
+<script src="lib/leaflet/leaflet.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -295,6 +318,7 @@ const fit=()=>{const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;W=r.widt
 const roC=new ResizeObserver(fit);roC.observe(cv);
 const spawn=()=>cars.push({lane:[-1,0,1][Math.random()*3|0],z:1,kind:Math.random()<.15?'TRUCK':Math.random()<.1?'PERSON':'CAR',c:(80+Math.random()*19|0)});
 function frame(){
+  if(!(W>0&&H>0)){fit();if(!(W>0&&H>0)){requestAnimationFrame(frame);return}}
   t+=1;const hz=H*.42;
   const L=isLight()&&!S.night,sky=cx.createLinearGradient(0,0,0,hz);sky.addColorStop(0,S.night?'#000':L?'#8fc7ea':'#02040a');sky.addColorStop(1,S.night?'#06281a':L?'#e6f3fb':'#0d2238');
   cx.fillStyle=sky;cx.fillRect(0,0,W,hz);
@@ -339,7 +363,7 @@ requestAnimationFrame(frame);
 /* ---- telemetry (simulated; phone GPS/motion in the app build) ---- */
 setInterval(()=>{
   if(!S.gps)S.speed=Math.max(0,Math.min(72,Math.round(S.speed+(Math.random()-.4)*4)));
-  if(!S.motion)S.g=Math.abs((Math.random()-.5)*.3);if(!S.motion&&Math.random()<.01){S.g=1.2+Math.random();ilog('Impact detected '+S.g.toFixed(2)+' g — clip auto‑locked');clips.unshift({type:'event',name:new Date().toISOString().slice(0,19).replace('T',' '),thumb:''});renderClips()}
+  if(!S.motion)S.g=Math.abs((Math.random()-.5)*.3);if(!S.motion&&Math.random()<.01){S.g=1.2+Math.random();ilog('Impact detected '+S.g.toFixed(2)+' g — clip auto‑locked');mapEvent('Impact '+S.g.toFixed(2)+' g','event');clips.unshift({type:'event',name:new Date().toISOString().slice(0,19).replace('T',' '),thumb:''});renderClips()}
   S.trip+=S.speed/3600;if(S.rec)S.recT++;
   $('spd').textContent=S.speed;$('gf').textContent=S.g.toFixed(2)+' g';$('trip').textContent=S.trip.toFixed(1)+' mi';
   const m=String(S.recT/60|0).padStart(2,'0'),s=String(S.recT%60).padStart(2,'0');$('recTag').textContent=S.rec?'REC '+m+':'+s:'PAUSED';
@@ -348,8 +372,8 @@ setInterval(()=>{
 
 /* ---- actions ---- */
 const doRec=on=>{S.rec=on;$('bRec').textContent=on?'Pause recording':'Resume recording';send(P.rec(on?1:0),on?'Recording':'Recording paused')};
-const doSnap=()=>{clips.unshift({type:'photo',name:new Date().toISOString().slice(0,19).replace('T',' '),thumb:cv.toDataURL('image/jpeg',.6)});renderClips();ilog('Photo captured');send(P.snap,'Photo captured')};
-const doLock=()=>{clips.unshift({type:'event',name:new Date().toISOString().slice(0,19).replace('T',' '),thumb:cv.toDataURL('image/jpeg',.6)});renderClips();ilog('Clip locked by driver');send(P.lock,'Clip locked and protected')};
+const doSnap=()=>{clips.unshift({type:'photo',name:new Date().toISOString().slice(0,19).replace('T',' '),thumb:cv.toDataURL('image/jpeg',.6)});renderClips();ilog('Photo captured');mapEvent('Photo','photo');send(P.snap,'Photo captured')};
+const doLock=()=>{clips.unshift({type:'event',name:new Date().toISOString().slice(0,19).replace('T',' '),thumb:cv.toDataURL('image/jpeg',.6)});renderClips();ilog('Clip locked by driver');mapEvent('Locked clip','event');send(P.lock,'Clip locked and protected')};
 const CAMS=['FRONT','REAR','CABIN','SIDE','QUAD'];
 const doCam=()=>{S.cam=CAMS[(CAMS.indexOf(S.cam)+1)%CAMS.length];toast(S.cam==='QUAD'?'Quad view — all 4 channels':S.cam+' camera')};
 $('bVlc').onclick=()=>{const u=$('stream').value.trim();if(!NATIVE){clog('VLC hand‑off works in the installed app','bad');return}clog('Opening '+u+' in VLC');location.href=u};
@@ -357,7 +381,7 @@ $('bVlc').onclick=()=>{const u=$('stream').value.trim();if(!NATIVE){clog('VLC ha
 /* ---- real phone sensors when installed (GPS speed, impact detection) ---- */
 if(NATIVE){
   $('envNote').textContent='Running as the installed app — local network, GPS and motion sensors are available.';
-  try{navigator.geolocation.watchPosition(p=>{S.gps=true;if(p.coords.speed!=null)S.speed=Math.round(p.coords.speed*2.237);if(p.coords.heading!=null)S.hdg=Math.round(p.coords.heading)},()=>{},{enableHighAccuracy:true})}catch(e){}
+  try{navigator.geolocation.watchPosition(p=>{S.gps=true;S.lat=p.coords.latitude;S.lng=p.coords.longitude;$('mSrc').textContent='Live GPS ±'+Math.round(p.coords.accuracy)+' m';if(p.coords.speed!=null)S.speed=Math.round(p.coords.speed*2.237);if(p.coords.heading!=null)S.hdg=Math.round(p.coords.heading)},()=>{},{enableHighAccuracy:true})}catch(e){}
   addEventListener('devicemotion',e=>{const a=e.acceleration;if(!a||a.x==null)return;S.motion=true;const g=Math.hypot(a.x,a.y,a.z)/9.81;S.g=g;
     if(g>1.3&&Date.now()-(S.lastHit||0)>15000){S.lastHit=Date.now();ilog('Impact detected '+g.toFixed(2)+' g — clip locked');doLock()}});
 }
@@ -380,6 +404,37 @@ $('cmdF').addEventListener('submit',e=>{e.preventDefault();const c=$('cmd').valu
   else if(/rear|front|cabin|camera/.test(c))doCam();
   else toast('Try: lock clip, take photo, start recording, night vision');
   if(c)ilog('Command: '+c);});
+
+/* ---- map ---- */
+const M={map:null,trail:[],line:null,me:null,follow:true,tileErr:0,events:[]};
+S.lat=42.3314;S.lng=-83.0458;S.hdg0=40; // sample start point until GPS takes over
+const isMapOpen=()=>$('v-map').classList.contains('act');
+function addEvMarker(e){if(!M.map)return;L.circleMarker([e.lat,e.lng],{radius:7,color:'#fff',weight:2,fillColor:e.c,fillOpacity:1}).addTo(M.map).bindPopup(esc(e.label)+'<br>'+esc(e.time))}
+function mapEvent(label,kind){const e={lat:S.lat,lng:S.lng,label,time:new Date().toLocaleTimeString(),c:kind==='photo'?'#d4af37':'#ff4d5e'};M.events.unshift(e);addEvMarker(e);renderEvList()}
+function renderEvList(){$('evList').innerHTML=M.events.length?M.events.slice(0,30).map(e=>`<div class="ev"><i style="background:${e.c}"></i><span>${esc(e.label)}</span><span class="note">${esc(e.time)} · ${e.lat.toFixed(4)}, ${e.lng.toFixed(4)}</span></div>`).join(''):'<p class="note">No events yet. Photos, locked clips and impacts appear here with where they happened.</p>'}
+function mapInit(){
+  if(M.map)return;
+  if(!window.L){$('mapNote').textContent='Map library did not load.';return}
+  M.map=L.map('map',{zoomControl:false}).setView([S.lat,S.lng],16);
+  const t=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(M.map);
+  t.on('tileerror',()=>{if(++M.tileErr===3)$('mapNote').textContent='Street map needs internet — it loads when mobile data is on (not while linked to the camera). Your route and events are still recorded on the grid.'});
+  M.line=L.polyline(M.trail,{color:'#2ee6ff',weight:5,opacity:.9}).addTo(M.map);
+  M.me=L.circleMarker([S.lat,S.lng],{radius:9,color:'#fff',weight:3,fillColor:'#d4af37',fillOpacity:1}).addTo(M.map);
+  M.map.on('dragstart',()=>{M.follow=false;$('bFollow').classList.remove('gold')});
+  M.events.slice().reverse().forEach(addEvMarker);
+}
+function mapTick(){
+  if(!S.gps){S.hdg0=(S.hdg0+Math.sin(Date.now()/20000)*6+360)%360;const d=S.speed*0.44704,r=S.hdg0*Math.PI/180;
+    S.lat+=d*Math.cos(r)/111320;S.lng+=d*Math.sin(r)/(111320*Math.cos(S.lat*Math.PI/180))}
+  if(S.speed>0||!M.trail.length){M.trail.push([S.lat,S.lng]);if(M.trail.length>5000)M.trail.shift()}
+  $('mStats').textContent=S.trip.toFixed(1)+' mi · '+S.speed+' mph';
+  if(M.map){M.line.setLatLngs(M.trail);M.me.setLatLng([S.lat,S.lng]);if(M.follow&&isMapOpen())M.map.panTo([S.lat,S.lng],{animate:false})}
+}
+setInterval(mapTick,1000);
+$('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.v==='map'){mapInit();setTimeout(()=>{if(M.map){M.map.invalidateSize();M.map.panTo([S.lat,S.lng])}},60)}});
+$('bFollow').onclick=()=>{M.follow=true;$('bFollow').classList.add('gold');if(M.map)M.map.setView([S.lat,S.lng],16)};
+$('bClear').onclick=()=>{M.trail=[[S.lat,S.lng]];if(M.line)M.line.setLatLngs(M.trail);toast('Trail cleared')};
+renderEvList();
 
 renderClips();renderAI();ilog('Session started');clog('Ready. Join your dashcam Wi‑Fi, then tap Connect.');
 }
