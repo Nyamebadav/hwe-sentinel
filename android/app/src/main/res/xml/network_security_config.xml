@@ -1,13 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext is permitted app-wide because this sideload app has no cloud backend
+  and must talk HTTP to whatever private-LAN IP the dashcam uses (Android NSC
+  cannot wildcard IP ranges). Known camera hosts are listed for documentation.
+-->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false">
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
     <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.60.1</domain>
+        <domain includeSubdomains="false">192.168.1.1</domain>
+        <domain includeSubdomains="false">192.168.0.1</domain>
         <domain includeSubdomains="false">192.168.169.1</domain>
         <domain includeSubdomains="false">192.168.1.254</domain>
+        <domain includeSubdomains="false">192.168.42.1</domain>
+        <domain includeSubdomains="false">10.0.0.1</domain>
         <domain includeSubdomains="true">localhost</domain>
         <domain includeSubdomains="true">127.0.0.1</domain>
     </domain-config>

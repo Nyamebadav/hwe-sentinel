@@ -1,4 +1,4 @@
-/* HWƐ Sentinel v2.0.1 — Medase Unitelle LLC
+/* HWƐ Sentinel v2.0.2 — Medase Unitelle LLC
    On-device dashcam co-pilot. Demo mode works without a camera. */
 (() => {
 'use strict';
@@ -14,11 +14,19 @@ const CAP = window.Capacitor && Capacitor.Plugins || {};
 
 const PRESETS = {
   viidure: {
-    ip:'192.168.169.1', stream:'rtsp://192.168.169.1:554',
+    ip:'192.168.60.1', stream:'rtsp://192.168.60.1:554',
     info:'/app/getproductinfo', list:'/app/getfilelist?folder=loop&start=0&end=49',
     snap:'/app/snapshot', rec:v=>'/app/setparamvalue?param=rec&value='+v, lock:'/app/lockvideo',
     media:'/app/getmediainfo', attr:'/app/getdeviceattr',
     cam: c => '/app/setparamvalue?param=cam&value='+c
+  },
+  hisnet: {
+    ip:'192.168.60.1', stream:'rtsp://192.168.60.1:554/livestream/1',
+    info:'/cgi-bin/hisnet/getdeviceattr.cgi', list:'/cgi-bin/hisnet/getfilelist.cgi',
+    snap:'/cgi-bin/hisnet/getsnap.cgi', rec:v=>'/cgi-bin/hisnet/workmodecmd.cgi?cmd='+(v?'start':'stop'),
+    lock:'/cgi-bin/hisnet/setworkmodeparam.cgi',
+    media:'/cgi-bin/hisnet/getworkmode.cgi', attr:'/cgi-bin/hisnet/getdeviceattr.cgi',
+    cam: c => '/cgi-bin/hisnet/setworkmodeparam.cgi?-type=CAM&-value='+c
   },
   novatek: {
     ip:'192.168.1.254', stream:'http://192.168.1.254:8192',
@@ -26,12 +34,27 @@ const PRESETS = {
     snap:'/?custom=1&cmd=1001', rec:v=>'/?custom=1&cmd=2001&par='+v, lock:'/?custom=1&cmd=2017',
     media:'/?custom=1&cmd=3012', attr:'/?custom=1&cmd=3014',
     cam: c => '/?custom=1&cmd=3027&par='+c
+  },
+  jieli: {
+    ip:'192.168.1.1', stream:'',
+    info:':8080/', list:':8080/',
+    snap:':8080/', rec:()=>':8080/', lock:':8080/',
+    media:':8080/', attr:':8080/info',
+    cam: () => ':8080/'
+  },
+  ddpai: {
+    ip:'192.168.0.1', stream:'rtsp://192.168.0.1:554/liveRTSP/av4',
+    info:'/vcam/cmd.cgi?cmd=API_RequestSessionID', list:'/vcam/cmd.cgi?cmd=API_RequestFileList',
+    snap:'/vcam/cmd.cgi?cmd=API_RequestSnapshot', rec:()=>'/vcam/cmd.cgi?cmd=API_RequestSessionID',
+    lock:'/vcam/cmd.cgi?cmd=API_RequestSessionID',
+    media:'/vcam/cmd.cgi?cmd=API_RequestSessionID', attr:'/vcam/cmd.cgi?cmd=API_RequestSessionID',
+    cam: () => '/vcam/cmd.cgi?cmd=API_RequestSessionID'
   }
 };
 
 const CHANS = ['front','rear','cabin','side'];
 const DEMO_IMGS = {front:'img/front-32.jpg', rear:'img/rear.jpg', cabin:'img/cabin.jpg', side:'img/side.jpg'};
-const PROBES = ['/app/getproductinfo','/app/getdeviceattr','/app/getmediainfo','/?custom=1&cmd=3014','/?custom=1&cmd=3012','/'];
+const PROBES = ['/app/getproductinfo','/app/getdeviceattr','/app/getmediainfo','/?custom=1&cmd=3014','/?custom=1&cmd=3012','/cgi-bin/hisnet/getdeviceattr.cgi','/'];
 
 const S = {
   connected:false, rec:true, recT:0, speed:0, trip:0, g:0, maxG:0, lastHit:0,
@@ -162,23 +185,385 @@ async function camBlob(url){
   const r=await fetch(url); return await r.blob();
 }
 
-async function probe(){
-  const fams=$('preset').value==='auto'?['viidure','novatek']:[$('preset').value];
-  for(const f of fams){
-    const ip=f==='custom'?$('ip').value.trim():PRESETS[f].ip, base='http://'+ip;
-    clog('Probing '+ip+' …');
-    const paths=f==='custom'?PROBES: [PRESETS[f].info, PRESETS[f].attr, PRESETS[f].media, ...PROBES];
-    for(const p of [...new Set(paths)]){
-      try{
-        const r=await cam(p, base);
-        clog('✓ '+p+' → '+r.replace(/\s+/g,' ').slice(0,140),'ok');
-        if(f!=='custom'){P=PRESETS[f]; $('ip').value=ip; if(!$('stream').value) $('stream').value=P.stream}
-        else P={...PRESETS.viidure, ip, stream:$('stream').value};
-        return {ok:true, info:r, ip, base, family:f};
-      }catch(e){clog('✗ '+p)}
+let LAN = {ip:'', gateway:'', ssid:'', netmask:'', prefix:null, bound:false, error:''};
+let LAST_TEST = '';
+
+const KNOWN_CAM_IPS = ['192.168.60.1','192.168.169.1','192.168.1.254','192.168.1.1','192.168.0.1','192.168.42.1','10.0.0.1'];
+
+const HTTP_PROBES = [
+  {family:'viidure', method:'GET', path:'/app/getproductinfo'},
+  {family:'viidure', method:'GET', path:'/app/getdeviceattr'},
+  {family:'viidure', method:'GET', path:'/app/getmediainfo'},
+  {family:'viidure', method:'GET', path:'/app/getstorageinfo'},
+  {family:'viidure', method:'GET', path:'/app/getsdinfo'},
+  {family:'viidure', method:'GET', path:'/app/capability'},
+  {family:'viidure', method:'GET', path:'/app/snapshot'},
+  {family:'novatek', method:'GET', path:'/?custom=1&cmd=3014'},
+  {family:'novatek', method:'GET', path:'/?custom=1&cmd=3012'},
+  {family:'novatek', method:'GET', path:'/?custom=1&cmd=3015'},
+  {family:'novatek', method:'GET', path:'/?custom=1&cmd=1001'},
+  {family:'novatek', method:'GET', path:':8192/', note:'Novatek HTTP live :8192'},
+  {family:'hisnet',  method:'GET', path:'/cgi-bin/hisnet/getdeviceattr.cgi'},
+  {family:'hisnet',  method:'GET', path:'/cgi-bin/hisnet/getworkmode.cgi'},
+  {family:'hisnet',  method:'GET', path:'/cgi-bin/hisnet/getwifi.cgi'},
+  {family:'hisnet',  method:'GET', path:'/cgi-bin/hisnet/getworkstate.cgi'},
+  {family:'hisnet',  method:'GET', path:'/cgi-bin/hisnet/getsnap.cgi'},
+  {family:'jieli',   method:'GET', path:':8080/'},
+  {family:'jieli',   method:'GET', path:':8080/info'},
+  {family:'ddpai',   method:'POST', path:'/vcam/cmd.cgi?cmd=API_RequestSessionID'},
+  {family:'generic', method:'GET', path:'/'},
+  {family:'generic', method:'GET', path:'/status'},
+  {family:'generic', method:'GET', path:'/tmpfs/auto.jpg'},
+  {family:'generic', method:'GET', path:'/snapshot.jpg'}
+];
+
+const RTSP_PATHS = ['/','/live','/livestream/1','/livestream/11','/livestream/12','/live/ch00_0','/liveRTSP/av4','/stream1','/cam1/h264','/0'];
+
+function isIpv4(s){return /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(String(s||'').trim())}
+function subnetOf(ip){const p=String(ip||'').split('.'); return p.length===4?p.slice(0,3).join('.'):''}
+function hostAt(ip, last){const s=subnetOf(ip); return s?s+'.'+last:''}
+
+async function mapPool(items, limit, fn){
+  const out=new Array(items.length);
+  let i=0;
+  const n=Math.max(1, Math.min(limit||6, items.length||1));
+  async function worker(){ while(i<items.length){ const k=i++; out[k]=await fn(items[k], k); } }
+  await Promise.all(Array.from({length:n}, worker));
+  return out;
+}
+
+function httpUrl(ip, path){
+  // path may be ":8080/foo" or "/foo"
+  if(String(path).startsWith(':')) return 'http://'+ip+path;
+  return 'http://'+ip+path;
+}
+
+async function httpProbe(url, opts={}){
+  const t0=Date.now();
+  const method=(opts.method||'GET').toUpperCase();
+  const timeout=opts.timeout||2500;
+  try{
+    if(CAP.CapacitorHttp){
+      const args={url, connectTimeout:timeout, readTimeout:timeout, headers: opts.headers||{}};
+      const r=method==='POST'
+        ? await CAP.CapacitorHttp.post({...args, data: opts.body||'', headers:{'Content-Type':'text/plain', ...(opts.headers||{})}})
+        : await CAP.CapacitorHttp.get(args);
+      const raw=typeof r.data==='string'?r.data:(r.data==null?'':JSON.stringify(r.data));
+      return {url, method, ok:r.status>=200 && r.status<400, status:r.status, ms:Date.now()-t0, body:String(raw).replace(/\s+/g,' ').slice(0,200), error:''};
+    }
+    const ac=new AbortController(); const t=setTimeout(()=>ac.abort(), timeout);
+    try{
+      const r=await fetch(url,{method, signal:ac.signal, body:method==='POST'?(opts.body||''):undefined, headers:opts.headers});
+      const raw=await r.text();
+      return {url, method, ok:r.ok, status:r.status, ms:Date.now()-t0, body:raw.replace(/\s+/g,' ').slice(0,200), error:''};
+    }finally{clearTimeout(t)}
+  }catch(e){
+    return {url, method, ok:false, status:0, ms:Date.now()-t0, body:'', error:String(e.message||e).slice(0,180)};
+  }
+}
+
+async function rtspProbe(ip, path){
+  const url='rtsp://'+ip+':554'+(path||'/');
+  const payload='OPTIONS '+url+' RTSP/1.0\r\nCSeq: 1\r\nUser-Agent: HweSentinel/2.0.2\r\n\r\n';
+  const t0=Date.now();
+  if(CAP.CamNet && CAP.CamNet.tcpProbe){
+    try{
+      const r=await CAP.CamNet.tcpProbe({host:ip, port:554, payload, timeout:2000});
+      const body=String(r.body||'').replace(/\s+/g,' ').slice(0,200);
+      const open=!!r.open || !!r.ok;
+      const status=/\bRTSP\/1.0\s+(\d+)/i.test(body)?RegExp.$1:(open?'open':'0');
+      return {url, method:'OPTIONS', ok:open, status, ms:r.ms||(Date.now()-t0), body, error:r.error||'', family:'rtsp'};
+    }catch(e){
+      return {url, method:'OPTIONS', ok:false, status:0, ms:Date.now()-t0, body:'', error:String(e.message||e).slice(0,180), family:'rtsp'};
     }
   }
-  throw new Error('no answer');
+  return {url, method:'OPTIONS', ok:false, status:0, ms:Date.now()-t0, body:'', error:'RTSP probe needs the installed app', family:'rtsp'};
+}
+
+async function tcpPortProbe(ip, port, family, note){
+  const url='tcp://'+ip+':'+port;
+  const t0=Date.now();
+  if(CAP.CamNet && CAP.CamNet.tcpProbe){
+    try{
+      const r=await CAP.CamNet.tcpProbe({host:ip, port, payload:'', timeout:1500});
+      return {url, method:'TCP', ok:!!(r.open||r.ok), status:(r.open||r.ok)?'open':'closed', ms:r.ms||(Date.now()-t0), body:String(r.body||'').slice(0,200), error:r.error||'', family, note};
+    }catch(e){
+      return {url, method:'TCP', ok:false, status:0, ms:Date.now()-t0, body:'', error:String(e.message||e).slice(0,180), family, note};
+    }
+  }
+  return {url, method:'TCP', ok:false, status:0, ms:Date.now()-t0, body:'', error:'TCP probe needs the installed app', family, note};
+}
+
+function classifyRow(row){
+  if(!row || !row.ok) return null;
+  const u=row.url||'';
+  const b=row.body||'';
+  if(row.family==='rtsp' || /^rtsp:/i.test(u)){
+    if(/RTSP\/1.0\s+(200|401|403|404)/i.test(b) || row.status==='200' || row.status===200) return 'rtsp';
+    if(row.ok && (row.status==='open' || row.status==='open')) return 'rtsp-port';
+    return null;
+  }
+  if(/\/app\/(getproductinfo|getdeviceattr|getmediainfo|getstorageinfo|getsdinfo|capability|snapshot)/i.test(u)){
+    if(/result|info|model|softver|uuid|soc|camnum/i.test(b) || (row.status>=200 && row.status<300 && b && !/not found|404/i.test(b))) return 'viidure';
+  }
+  if(/custom=1&cmd=/i.test(u) || /:8192\//.test(u)){
+    if(row.status>=200 && row.status<400) return 'novatek';
+  }
+  if(/cgi-bin\/hisnet/i.test(u)){
+    if(row.status>=200 && row.status<400) return 'hisnet';
+  }
+  if(/vcam\/cmd\.cgi/i.test(u)){
+    if(row.status>=200 && row.status<400) return 'ddpai';
+  }
+  if(/:8080\//.test(u) && row.status>=200 && row.status<400) return 'jieli';
+  if(/model|softver|soc|uuid|Novatek|HISILICON|hisnet|Viidure|"result"\s*:/i.test(b)) return 'generic';
+  return null;
+}
+
+function familyScore(fam, row){
+  if(!fam) return 0;
+  if(fam==='viidure'||fam==='hisnet'||fam==='novatek'||fam==='ddpai'||fam==='jieli') return 10;
+  if(fam==='rtsp') return 8;
+  if(fam==='rtsp-port') return 4;
+  if(fam==='generic') return 3;
+  return 1;
+}
+
+async function refreshLan(opts={}){
+  const bind=opts.bind!==false;
+  if(CAP.CamNet && (CAP.CamNet.lanInfo || CAP.CamNet.bindWifi)){
+    try{
+      const r=bind && CAP.CamNet.bindWifi ? await CAP.CamNet.bindWifi() : await CAP.CamNet.lanInfo();
+      LAN={
+        ip:r.ip||'', gateway:r.gateway||'', ssid:r.ssid||'', netmask:r.netmask||'',
+        prefix:r.prefix==null?null:r.prefix, bound:!!r.bound, error:r.error||''
+      };
+    }catch(e){ LAN.error=String(e.message||e); }
+  }
+  const line=$('lanLine');
+  if(line){
+    const bits=[];
+    if(LAN.ip) bits.push('Phone '+LAN.ip);
+    if(LAN.gateway) bits.push('Gateway '+LAN.gateway);
+    if(LAN.ssid) bits.push('Wi-Fi '+LAN.ssid);
+    if(LAN.bound) bits.push('Wi-Fi bound');
+    if(!bits.length) bits.push(NATIVE?'Could not read Wi-Fi info yet. Join the camera network, then reopen Health.':'Wi-Fi gateway is read in the installed app.');
+    if(LAN.error) bits.push('('+LAN.error+')');
+    line.textContent=bits.join('  ·  ');
+  }
+  // Prefill camera IP with the live gateway when the field is empty or still a default from another subnet
+  const cur=($('ip').value||'').trim();
+  if(LAN.gateway && isIpv4(LAN.gateway)){
+    const savedOnThisNet=isIpv4(cur) && subnetOf(cur)===subnetOf(LAN.gateway);
+    const isFactoryDefault=!cur || KNOWN_CAM_IPS.includes(cur);
+    if(!savedOnThisNet && (isFactoryDefault || !isIpv4(cur))){
+      $('ip').value=LAN.gateway;
+      const st=$('stream').value.trim();
+      if(!st || /192\.168\.(169\.1|1\.254|60\.1)/.test(st)){
+        $('stream').value='rtsp://'+LAN.gateway+':554';
+      }
+    }
+  }
+  return LAN;
+}
+
+function discoverHosts(){
+  const out=[];
+  const add=ip=>{ if(isIpv4(ip) && !out.includes(ip)) out.push(ip); };
+  const typed=($('ip').value||'').trim();
+  add(typed);
+  add(LAN.gateway);
+  if(LAN.ip){ add(hostAt(LAN.ip,1)); add(hostAt(LAN.ip,254)); }
+  const net=subnetOf(LAN.ip||LAN.gateway||typed);
+  KNOWN_CAM_IPS.forEach(ip=>{
+    if(!net || subnetOf(ip)===net) add(ip);
+  });
+  // If we have no LAN info, still try the well-known camera addresses
+  if(!LAN.ip && !LAN.gateway) KNOWN_CAM_IPS.forEach(add);
+  return out;
+}
+
+function familiesToScan(){
+  const v=$('preset').value;
+  if(v==='auto' || v==='custom') return ['viidure','hisnet','novatek','jieli','ddpai','generic'];
+  return [v, 'generic'];
+}
+
+function filterHttpProbes(fams){
+  return HTTP_PROBES.filter(p=>fams.includes(p.family) || p.family==='generic');
+}
+
+async function runAllProbes(opts={}){
+  await refreshLan({bind:true});
+  const hosts=discoverHosts();
+  const fams=familiesToScan();
+  const httpSpecs=filterHttpProbes(fams);
+  const jobs=[];
+  hosts.forEach(ip=>{
+    httpSpecs.forEach(p=>jobs.push({kind:'http', ip, ...p}));
+    if(fams.includes('jieli') || fams.includes('generic') || $('preset').value==='auto'){
+      jobs.push({kind:'tcp', ip, port:2222, family:'jieli', note:'JieLi CTP'});
+    }
+    if(opts.rtsp!==false){
+      RTSP_PATHS.forEach(path=>jobs.push({kind:'rtsp', ip, path, family:'rtsp'}));
+    }
+  });
+  const rows=await mapPool(jobs, 8, async job=>{
+    if(job.kind==='http'){
+      const url=httpUrl(job.ip, job.path);
+      const row=await httpProbe(url, {method:job.method, timeout:2500});
+      row.family=job.family;
+      row.ip=job.ip;
+      row.note=job.note||'';
+      return row;
+    }
+    if(job.kind==='tcp'){
+      const row=await tcpPortProbe(job.ip, job.port, job.family, job.note);
+      row.ip=job.ip;
+      return row;
+    }
+    const row=await rtspProbe(job.ip, job.path);
+    row.ip=job.ip;
+    return row;
+  });
+  return {hosts, fams, rows};
+}
+
+function pickMatch(rows){
+  let best=null, bestScore=-1;
+  rows.forEach(row=>{
+    const fam=classifyRow(row);
+    if(!fam) return;
+    const score=familyScore(fam,row) + (row.status===200||row.status==='200'?2:0);
+    if(score>bestScore){ bestScore=score; best={row, family:fam==='rtsp-port'?'rtsp':fam}; }
+  });
+  return best;
+}
+
+function applyDiscovery(match){
+  const ip=match.row.ip;
+  let fam=match.family;
+  if(fam==='rtsp' || fam==='generic' || fam==='rtsp-port') fam=(PRESETS[fam]&&fam)||'viidure';
+  if(!PRESETS[fam]) fam='viidure';
+  P={...PRESETS[fam], ip};
+  const streamDefault=(PRESETS[fam].stream||'').replace(/\d+\.\d+\.\d+\.\d+/, ip);
+  $('ip').value=ip;
+  if(!$('stream').value.trim() || /\d+\.\d+\.\d+\.\d+/.test($('stream').value)){
+    $('stream').value=streamDefault || ('rtsp://'+ip+':554');
+  }
+  return P;
+}
+
+function formatReport(meta, rows){
+  const now=new Date().toLocaleString('en-US',{timeZone:'America/Detroit', weekday:'short', month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit', second:'2-digit'});
+  const lines=[];
+  lines.push('HWƐ Sentinel v2.0.2 camera test');
+  lines.push('Time (America/Detroit): '+now);
+  lines.push('Phone IP: '+(LAN.ip||'(unknown)'));
+  lines.push('Gateway: '+(LAN.gateway||'(unknown)'));
+  lines.push('SSID: '+(LAN.ssid||'(unknown)'));
+  lines.push('Netmask: '+(LAN.netmask||'')+(LAN.prefix!=null?'  prefix /'+LAN.prefix:''));
+  lines.push('Wi-Fi bound: '+(LAN.bound?'yes':'no'));
+  if(LAN.error) lines.push('LAN error: '+LAN.error);
+  lines.push('Hosts probed: '+(meta.hosts||[]).join(', '));
+  lines.push('Families: '+(meta.fams||[]).join(', '));
+  lines.push('');
+  const hits=rows.filter(r=>r.ok);
+  lines.push('HITS: '+hits.length+' of '+rows.length);
+  hits.forEach(r=>{
+    lines.push('  ✓ ['+ (r.family||'?') +'] '+r.method+' '+r.url+'  '+r.status+'  '+r.ms+'ms  '+(r.body||''));
+  });
+  lines.push('');
+  lines.push('ALL PROBES');
+  rows.forEach(r=>{
+    const mark=r.ok?'✓':'✗';
+    const st=r.status||0;
+    const err=r.error?('  ERR '+r.error):'';
+    const body=r.body?('  '+r.body):'';
+    lines.push(mark+' ['+(r.family||'?')+'] '+r.method+' '+r.url);
+    lines.push('    '+st+'  '+r.ms+'ms'+err+body);
+  });
+  const pick=pickMatch(rows);
+  lines.push('');
+  if(pick){
+    lines.push('BEST GUESS: '+pick.family+' at '+pick.row.ip);
+    lines.push('Evidence: '+pick.row.method+' '+pick.row.url+' → '+pick.row.status+' '+(pick.row.body||'').slice(0,160));
+  }else{
+    lines.push('BEST GUESS: none — no camera-like response. Stay on the dashcam Wi-Fi, choose Stay connected, then run the test again.');
+  }
+  return lines.join('\n');
+}
+
+function showDiag(text){
+  LAST_TEST=text;
+  const el=$('diagOut');
+  if(el) el.textContent=text;
+}
+
+async function probe(){
+  clog('Scanning this Wi-Fi for a dashcam…');
+  const {hosts, fams, rows}=await runAllProbes({rtsp:true});
+  const report=formatReport({hosts,fams}, rows);
+  showDiag(report);
+  const match=pickMatch(rows);
+  if(!match) throw new Error('no answer');
+  applyDiscovery(match);
+  // If this match was RTSP-only, still try to set a precise stream URL
+  if(/^rtsp:/i.test(match.row.url) && match.row.ok){
+    $('stream').value=match.row.url;
+  }else{
+    const rtspHit=rows.find(r=>r.ok && r.ip===match.row.ip && /^rtsp:/i.test(r.url) && /RTSP\/1.0\s+200/i.test(r.body||''));
+    if(rtspHit) $('stream').value=rtspHit.url;
+  }
+  const infoRow=rows.find(r=>r.ok && r.ip===match.row.ip && r.body && classifyRow(r));
+  clog('✓ '+match.family+' at '+match.row.ip+'  '+match.row.url+' → '+(match.row.body||match.row.status),'ok');
+  return {ok:true, info:(infoRow&&infoRow.body)||'', ip:match.row.ip, base:'http://'+match.row.ip, family:match.family, report};
+}
+
+async function runCameraTest(){
+  $('bTest').disabled=true;
+  showDiag('Running camera test… binding to Wi-Fi and probing known APIs. This takes about 10–20 seconds.');
+  clog('Camera test started');
+  try{
+    const {hosts, fams, rows}=await runAllProbes({rtsp:true});
+    const report=formatReport({hosts,fams}, rows);
+    showDiag(report);
+    const match=pickMatch(rows);
+    if(match){
+      clog('Test hit: '+match.family+' at '+match.row.ip,'ok');
+      toast('Camera answered at '+match.row.ip+' ('+match.family+')');
+    }else{
+      clog('Camera test finished — no camera-like response','bad');
+      toast('No camera API answered. Copy the report if you want to send it.');
+    }
+  }catch(e){
+    const msg='Camera test failed: '+(e.message||e);
+    showDiag(msg);
+    clog(msg,'bad');
+  }finally{
+    $('bTest').disabled=false;
+  }
+}
+
+async function copyTestReport(){
+  const text=LAST_TEST||($('diagOut')&&$('diagOut').textContent)||'';
+  if(!text || /Not run yet/i.test(text)){ toast('Run the camera test first'); return; }
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      await navigator.clipboard.writeText(text);
+      toast('Report copied');
+      clog('Camera test report copied','ok');
+      return;
+    }
+  }catch(e){}
+  try{
+    if(CAP.Share && CAP.Share.share){
+      await CAP.Share.share({title:'Hwɛ Sentinel camera test', text, dialogTitle:'Share camera test report'});
+      clog('Share sheet opened for the report','ok');
+      return;
+    }
+  }catch(e){ clog('Share: '+(e.message||e),'bad'); }
+  toast('Could not copy — long-press the report and copy it');
 }
 
 function parseStorage(text){
@@ -990,7 +1375,7 @@ async function oneTapPair(){
   if(CAP.CamNet && CAP.CamNet.join){
     try{
       toast('Requesting camera Wi-Fi…');
-      await CAP.CamNet.join({ssid, ips:['192.168.169.1','192.168.1.254']});
+      await CAP.CamNet.join({ssid, ips:[LAN.gateway,'192.168.60.1','192.168.169.1','192.168.1.254'].filter(Boolean)});
       clog('Network bind requested','ok');
       setTimeout(connect, 1500);
       return;
@@ -1008,7 +1393,7 @@ function go(name){
   $$('.view').forEach(v=>v.classList.toggle('act', v.id==='v-'+name));
   $$('#nav a').forEach(a=>a.classList.toggle('on', a.dataset.v===name));
   if(name==='insights'){ mapInit(); setTimeout(()=>{if(M.map){M.map.invalidateSize(); M.map.panTo([S.lat,S.lng])}}, 80); renderInsights(); renderTrips(); }
-  if(name==='health'){ renderStorage(); renderChanHealth(); }
+  if(name==='health'){ renderStorage(); renderChanHealth(); refreshLan({bind:true}); }
   if(name==='crash'){ renderPack(S.peakPack); setTimeout(()=>initCrashMap(S.peakPack||{lat:S.lat,lng:S.lng}),80); }
   if(name==='settings'){ syncSettingsUI(); }
   $('main').scrollTop=0;
@@ -1051,6 +1436,7 @@ function wire(){
     Promise.resolve(sb.setStyle && sb.setStyle({style:'LIGHT'})).catch(()=>{});
   }
   loadSettings();
+  refreshLan({bind:true}).then(()=>saveSettings());
   syncSettingsUI();
   renderDemoClips();
   renderStorage();
@@ -1067,6 +1453,8 @@ function wire(){
   $('bConn').onclick=connect;
   $('bDemo').onclick=useDemo;
   $('bPair').onclick=oneTapPair;
+  $('bTest').onclick=runCameraTest;
+  $('bCopyTest').onclick=copyTestReport;
   $('preset').onchange=e=>{
     const p=PRESETS[e.target.value];
     if(p){P=p;$('ip').value=p.ip;$('stream').value=p.stream}
@@ -1115,7 +1503,7 @@ function wire(){
   DB.count('tiles').then(n=>{M.tiles=n; showOff()}).catch(()=>{$('offStat').textContent='Offline map storage will work in the installed app.'});
   loadModel();
   tickHUD();
-  clog('HWƐ Sentinel v2.0.1 ready. Join your dashcam Wi-Fi, then tap Connect — or stay in demo mode.');
+  clog('HWƐ Sentinel v2.0.2 ready. Join your dashcam Wi-Fi, then tap Connect — or stay in demo mode.');
   if(!NATIVE) clog('This is the web preview. GPS, voice, share and the camera link are fullest in the installed app.');
 
   // seed a single clearly labeled sample trip only if history is empty, so Insights isn't blank

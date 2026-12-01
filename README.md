@@ -21,21 +21,24 @@ A **Demo mode** works without a dashcam, using bundled road stills and the on-de
 
 ## Sideload install
 
-1. Copy `hwe-sentinel-v2.0.1.apk` to your phone (Drive, USB, or a link).
+1. Copy `hwe-sentinel-v2.0.2.apk` to your phone (Drive, USB, or a link).
 2. On the phone: Settings → allow install from this source if Android asks.
 3. Open the APK and install. This is a signed release build (`debuggable` is off).
 4. Grant location, microphone (for the voice co-pilot) and, on Android 13+, notifications (for the drive keep-awake service).
 
-To update later, install the newer APK over this one (same package `com.medaseunitelle.hwesentinel`, same signing key). v2.0.1 installs over v2.0 without uninstalling.
+To update later, install the newer APK over this one (same package `com.medaseunitelle.hwesentinel`, same signing key). v2.0.2 installs over v2.0 and v2.0.1 without uninstalling.
 
 ## Use with a dashcam
 
 1. Power on the camera and turn on its Wi-Fi (often named after the model).
 2. On the phone, join that network and choose **Stay connected** when Android says there is no internet.
-3. Open HWƐ Sentinel → Health. Leave Auto-detect, or pick Viidure (`192.168.169.1`) / Novatek (`192.168.1.254`).
+3. Open HWƐ Sentinel → Health (Link). The Camera IP field is filled with your Wi-Fi gateway when the app can read it (on a GD340_S this is often `192.168.60.1`). You can type a different IP; it is saved.
 4. Optional: type the Wi-Fi name and try **One-tap pair**, then accept the system prompt.
-5. Tap **Connect**. The log shows which camera commands answered.
-6. If the live stream is RTSP, use **Open live stream in VLC** for full video. The HUD keeps using snapshots so AI vision still runs.
+5. Tap **Connect** (Auto-detect scans the gateway, `x.x.x.1` and `x.x.x.254` for Viidure `/app`, HiSilicon hisnet, Novatek, JieLi and DDPAI APIs). The log shows which host and protocol answered.
+6. If Connect fails, tap **Run camera test**, then **Copy report**, and send the report back. That list is every probe URL with its status or error.
+7. If the live stream is RTSP, use **Open live stream in VLC** for full video. The HUD keeps using snapshots so AI vision still runs.
+
+HTTP cleartext is allowed for any host in this sideload build (`network_security_config` `base-config cleartextTrafficPermitted=true`). The app has no cloud backend; it must reach whatever private-LAN IP the camera uses, and Android cannot wildcard IP ranges in a domain allowlist. Known camera addresses are still listed in that file for documentation.
 
 Default camera HTTP APIs (LAN only):
 
@@ -64,5 +67,6 @@ Do not commit keystores, `*.jks`, or password files.
 ## Version
 
 - Package: `com.medaseunitelle.hwesentinel`
-- versionName `2.0.1` · versionCode `3`
+- versionName `2.0.2` · versionCode `4`
+- v2.0.2: auto-discovers the camera via the Wi-Fi gateway (including 192.168.60.1 on GD340_S), probes Viidure / hisnet / Novatek / JieLi / DDPAI and common RTSP paths, and adds a Camera test + Copy report panel on the Link tab. Installs over v2.0.1.
 - v2.0.1: single-line header on narrow/large-font phones, system status bar no longer overlays the title, WebView text zoom locked to 100%, Drive HUD labels stay inside the frame. Installs over v2.0.

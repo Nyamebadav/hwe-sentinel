@@ -191,15 +191,19 @@
       <div class="card" style="margin-bottom:10px">
         <label class="lbl" for="preset">Camera family</label>
         <select id="preset" class="field">
-          <option value="auto">Auto-detect (GD340 / Viidure)</option>
-          <option value="viidure">Viidure-type (192.168.169.1)</option>
-          <option value="novatek">Novatek-type (192.168.1.254)</option>
-          <option value="custom">Custom</option>
+          <option value="auto">Auto-detect (scan this Wi-Fi)</option>
+          <option value="viidure">Viidure / Yantop (/app)</option>
+          <option value="hisnet">HiSilicon hisnet (/cgi-bin/hisnet)</option>
+          <option value="novatek">Novatek (?custom=1&amp;cmd=)</option>
+          <option value="jieli">JieLi (port 8080 / 2222)</option>
+          <option value="ddpai">DDPAI (/vcam/cmd.cgi)</option>
+          <option value="custom">Custom IP only</option>
         </select>
         <label class="lbl" for="ip">Camera IP</label>
-        <input id="ip" class="field" value="192.168.169.1" inputmode="decimal">
+        <input id="ip" class="field" value="192.168.60.1" inputmode="decimal" autocomplete="off" placeholder="e.g. 192.168.60.1">
+        <p class="note" id="lanLine" style="margin:0 0 6px">Join the camera Wi-Fi to detect the gateway, or type the IP above.</p>
         <label class="lbl" for="stream">Live stream URL</label>
-        <input id="stream" class="field" value="rtsp://192.168.169.1:554">
+        <input id="stream" class="field" value="rtsp://192.168.60.1:554" autocomplete="off">
         <label class="lbl" for="ssid">Camera Wi-Fi name (optional)</label>
         <input id="ssid" class="field" placeholder="e.g. GD340_9F2A" autocomplete="off">
         <div class="row" style="gap:8px;margin-top:4px">
@@ -207,7 +211,17 @@
           <button class="btn" id="bPair" style="flex:1">One-tap pair</button>
         </div>
         <button class="btn" id="bDemo" style="width:100%;margin-top:8px">Use demo mode</button>
-        <p class="note" style="margin-top:8px">Join the camera Wi-Fi (often named after the model), choose Stay connected, then tap Connect. One-tap pair will try to join a saved SSID when Android allows it.</p>
+        <p class="note" style="margin-top:8px">Join the camera Wi-Fi, choose Stay connected when Android says there is no internet, then tap Connect. On a GD340_S the camera is often at the Wi-Fi gateway (yours looked like 192.168.60.1).</p>
+      </div>
+
+      <div class="card" style="margin-bottom:10px">
+        <b>Camera test</b>
+        <p class="note" style="margin:4px 0 8px">Probes this Wi-Fi for known dashcam APIs (Viidure, hisnet, Novatek, JieLi, DDPAI) and common RTSP paths. Copy the report if you want to send it back.</p>
+        <div class="row" style="gap:8px">
+          <button class="btn gold" id="bTest" style="flex:1">Run camera test</button>
+          <button class="btn" id="bCopyTest" style="flex:1">Copy report</button>
+        </div>
+        <pre class="diag" id="diagOut">Not run yet. Stay on the camera Wi-Fi, then tap Run camera test.</pre>
       </div>
 
       <div class="card" style="margin-bottom:10px">
@@ -277,7 +291,7 @@
       </div>
       <div class="foot">
         <div class="co">HWƐ SENTINEL</div>
-        <div class="note" style="margin-top:2px">Medase Unitelle LLC  ·  v2.0.1  ·  sideload</div>
+        <div class="note" style="margin-top:2px">Medase Unitelle LLC  ·  v2.0.2  ·  sideload</div>
       </div>
     </section>
   </main>

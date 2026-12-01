@@ -238,3 +238,7 @@ label.lbl{display:block;font-size:11px;color:var(--dim);margin-top:6px}
 
 #v-drive{padding-left:0;padding-right:0}
 #v-drive .gauges,#v-drive .acts,#v-drive .wake,#v-drive .alert{margin-left:14px;margin-right:14px}
+
+.diag{font-family:Plex,monospace;font-size:10px;color:var(--dim);max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-all;line-height:1.45;background:#080a10;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px}
+.diag .ok{color:var(--ok)}
+.diag .bad{color:#ff8a96}
